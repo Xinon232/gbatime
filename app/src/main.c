@@ -32,11 +32,12 @@
 #include "hw.h"
 #include "input.h"
 #include "save.h"
+#include "screen.h"
 #include "sound.h"
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.2"
+#define VERSION "4.3"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -50,6 +51,7 @@ static int card_ok;
 /* ---- small things ---- */
 /* To the next refresh; the alarm sound decodes meanwhile (sound_idle). */
 static void frame(void) {
+  scr_present();
   uint32_t v = vblank_count;
   while (vblank_count == v)
     if (!sound_idle()) halt();
@@ -138,15 +140,16 @@ static int digits_prefix(const struct digit_font *f, const char *s, unsigned n) 
 }
 
 static void digits_draw(const struct digit_font *f, int x, int y, const char *s, uint16_t fg, uint16_t bg) {
-  uint16_t pal[16];
-  for (unsigned a = 0; a < 16; a++) pal[a] = mix(fg, bg, a);
+  uint8_t pal[16];
+  for (unsigned a = 0; a < 16; a++) pal[a] = (uint8_t)scr_color(mix(fg, bg, a));
+  scr_dirty(y, y + (int)f->height);
   for (; *s; s++) {
     unsigned g = dig_of(*s), w = f->width[g], bpr = (w + 1) / 2;
     const uint8_t *d = f->data + f->offset[g];
     for (unsigned j = 0; j < f->height; j++) {
       int yy = y + (int)j;
       if (yy < 0 || yy >= 160) continue;
-      volatile uint16_t *p = VRAM + yy * 240;
+      uint8_t *p = scr + yy * 240;
       const uint8_t *row = d + j * bpr;
       for (unsigned i = 0; i < w; i++) {
         int xx = x + (int)i;

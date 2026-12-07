@@ -32,6 +32,8 @@
  *  SHOTS  DIR: saves the screen as DIR/frame-NNNNN.ppm (the video frame)
  *         once per frame shown, at the first refresh that showed only it;
  *         SHOT_MAX (default 64), SHOT_FROM (first frame).
+ *  BURST N: after each SHOT, the next N refreshes too (SHOTS/burst-EE-NNN.ppm),
+ *         to see every picture shown (gbatime: no half-drawn screen).
  *  NO_OBJ 1: sprites (the overlay) are not drawn in the screenshots.
  *  SOUND_LOG FILE: every sample DirectSound A and B play (one signed 16-bit
  *         value a + b per timer 0 overflow while A is routed: what is heard;
@@ -166,6 +168,7 @@ int main(int argc, char **argv) {
   const char *shots = getenv("SHOTS");
   unsigned shot_max = getenv("SHOT_MAX") ? (unsigned)strtoul(getenv("SHOT_MAX"), 0, 0) : 64;
   unsigned shot_from = getenv("SHOT_FROM") ? (unsigned)strtoul(getenv("SHOT_FROM"), 0, 0) : 0;
+  unsigned burst_n = getenv("BURST") ? (unsigned)strtoul(getenv("BURST"), 0, 0) : 0, burst_left = 0, burst_ev = 0, burst_i = 0;
   const char *stop = getenv("STOP") ? getenv("STOP") : "ended";
   parse_keys(getenv("KEYS") ? getenv("KEYS") : "p1:A");
   mLogSetDefaultLogger(&null_logger);
@@ -243,6 +246,20 @@ int main(int argc, char **argv) {
     if (state == ST_PLAYING || state == ST_PAUSED || state == ST_SEEKING) played = 1;
     prev_state = state;
     uint32_t shown = F(shown_frame);
+    if (burst_left && shots) {                       /* (the picture of this refresh) */
+      char path[1024];
+      snprintf(path, sizeof path, "%s/burst-%02u-%03u.ppm", shots, burst_ev, burst_i++);
+      FILE *f = fopen(path, "wb");
+      if (f) {
+        fprintf(f, "P6\n240 160\n255\n");
+        for (int i = 0; i < 240 * 160; i++) {
+          unsigned char q[3] = {pixels[i] & 255, (pixels[i] >> 8) & 255, (pixels[i] >> 16) & 255};
+          fwrite(q, 1, 3, f);
+        }
+        fclose(f);
+      }
+      burst_left--;
+    }
     /* the next key event */
     if (evi < nev && !hold_left) {
       struct event *e = &ev[evi];
@@ -261,6 +278,9 @@ int main(int argc, char **argv) {
         hold_left = e->hold;
         last_ev_frame = frame;
         if (e->shot && shots) {
+          burst_left = burst_n;
+          burst_ev = evi;
+          burst_i = 0;
           char path[1024];
           snprintf(path, sizeof path, "%s/ui-%02u.ppm", shots, evi);
           FILE *f = fopen(path, "wb");
@@ -312,7 +332,7 @@ int main(int argc, char **argv) {
   printf("\"sd_reads\":%u,\"max_lba\":%u,\"stop_calls\":%u,\"stopped_frames\":%u,", sd_reads, max_lba, stop_calls, stopped_frames);
 #define U(f) printf("\"" #f "\":%u,", (unsigned)s.f)
 #define I(f) printf("\"" #f "\":%d,", (int)s.f)
-  U(magic); U(state); U(error); U(cart); U(screen); U(sel); U(top); U(count); U(locked); U(lock_screen); U(saves_ok); U(saves_failed);
+  U(magic); U(state); U(error); U(cart); U(screen); U(sel); U(top); U(count); U(locked); U(lock_screen); U(presents); U(pal_frees); U(pal_used); U(saves_ok); U(saves_failed);
   U(list_scans); U(iwov); U(song_frames); U(song_errors); U(song_mp3_mode); U(underruns); U(audio_played); U(guard);
   U(tod_ms); U(clock_sets); U(ring_kind); U(ring_vbl); U(alarms_fired); U(snoozes); U(stops); U(missed);
   U(ring_default); U(ring_loops); U(imports_ok); U(imports_failed); U(copy_bytes); U(stopwatch_ms); U(countdown_ms);

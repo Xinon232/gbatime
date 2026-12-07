@@ -72,7 +72,7 @@ def media(w):
 class Ctx:
     def __init__(self, work, models):
         self.work = work
-        self.rom = common.build_app()[0]
+        self.rom = Path(os.environ['GBT_ROM']) if os.environ.get('GBT_ROM') else common.build_app()[0]   # (GBT_ROM: test another build)
         self.runners = common.build_runners(work)
         self.models = models
         self.n = 0
@@ -84,8 +84,8 @@ class Ctx:
             img.unlink()
         return common.make_card(img, self.work, **kw)
 
-    def run(self, img, keys, model='supercard', max_frames=60000, sound_log=None, shots=None):
-        env = {}
+    def run(self, img, keys, model='supercard', max_frames=60000, sound_log=None, shots=None, burst=0):
+        env = {'BURST': str(burst)} if burst else {}
         if sound_log:
             env['SOUND_LOG'] = str(sound_log)
         return common.run_app(self.runners, model, self.rom, img, keys, extra_env=env, max_frames=max_frames, shots=shots)
@@ -286,6 +286,45 @@ def t_lock_styles(c):
               f"style {d['lock_screen']} fired {d['alarms_fired']} screen {d['screen']} events {d['events_fired']}/{len(d['events'])}")
 
 
+def burst_pictures(d):
+    """The pictures of a burst (every refresh), in order: [(picture, refreshes shown)]."""
+    out = []
+    for f in sorted(d.glob('burst-*.ppm')):
+        b = f.read_bytes()
+        if out and out[-1][0] == b:
+            out[-1][1] += 1
+        else:
+            out.append([b, 1])
+    return out
+
+
+def t_no_flicker(c):
+    """Mode 4, two pages: every refresh shows a whole picture. Over 2.2 s of
+    refreshes (the time, a countdown, the blinking bar redraw meanwhile) no
+    picture is shown for only one refresh (a half-drawn one would be; the
+    Mode 3 build of 4.2 shows 4 to 10 of them)."""
+    BURST = 130
+    cases = [('the clock', [set_time(6, 59), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+30:SHOT', f'+{BURST + 10}:'], 1),
+             ('locked (Clock light)', [set_time(6, 59), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+20:L+R:4', 'w24:', '+30:SHOT',
+                                       f'+{BURST + 10}:'], 1),
+             ('locked (Info panel)', [set_time(6, 59), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+20:L+R:4', 'w24:', '+30:SHOT',
+                                      f'+{BURST + 10}:'], 6),
+             ('ringing', [set_time(6, 59), 'w20:', 'w25:', '+30:SHOT', f'+{BURST + 10}:', '+5:A'], 1)]
+    for name, k, style in cases:
+        img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')], count=(0, 10, 0), lock_style=style))
+        d = c.work / f'burst-{name.split()[0]}-{style}'
+        if d.exists():
+            for f in d.glob('*.ppm'):
+                f.unlink()
+        c.run(img, keys(*k), max_frames=frames(150), shots=d, burst=BURST)
+        pics = burst_pictures(d)
+        inner = pics[1:-1]                                # (the first and last may be cut by the burst)
+        short = [n for _, n in inner if n < 2]
+        total = sum(n for _, n in pics)
+        check(f'no flicker: {name} ({total} refreshes, {len(pics)} pictures)', total == BURST and len(pics) >= 2 and not short,
+              f'pictures shown one refresh only: {len(short)} of {len(inner)}')
+
+
 def t_import(c, m, model='supercard'):
     img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
     # START: the browser at the root ("Music" folder first, then the file); A on the file imports it
@@ -376,7 +415,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:

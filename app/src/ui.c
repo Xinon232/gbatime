@@ -6,38 +6,39 @@
 #include "font.h"
 #include "hw.h"
 #include "input.h"
+#include "screen.h"
 #include "stats.h"
 
 #define LIST_DELAY 24u     /* Up / Down held: repeats after 0.4 s, */
 #define LIST_REPEAT 5u     /* then every 5 frames */
-#define BG_PAL ((volatile uint16_t *)0x05000000u)
 
 int (*ui_idle)(void);
 static void wait_frame(void) {
+  scr_present();
   uint32_t v = vblank_count;
   while (vblank_count == v)
     if (!(ui_idle && ui_idle())) halt();
 }
 
 void ui_begin(void) {
-  R16(REG_DISPCNT) = 0x0403;                     /* mode 3, BG2, no sprites */
+  scr_mode();                                     /* mode 4, two pages (screen.h) */
   R16(0x04000020) = 0x100;                       /* BG2 unscaled, unturned */
   R16(0x04000022) = 0;
   R16(0x04000024) = 0;
   R16(0x04000026) = 0x100;
   R32(0x04000028) = 0;
   R32(0x0400002C) = 0;
-  BG_PAL[0] = 0;
 }
 
 void ui_fill(int x, int y, int w, int h, uint16_t c) {
   if (x < 0) { w += x; x = 0; }
   if (x + w > 240) w = 240 - x;
+  unsigned idx = scr_color(c);
   for (int j = y; j < y + h && j < 160; j++) {
     if (j < 0 || w <= 0) continue;
-    volatile uint16_t *p = VRAM + j * 240 + x;
-    for (int i = 0; i < w; i++) p[i] = c;
+    memset(scr + j * 240 + x, (int)idx, (size_t)w);
   }
+  scr_dirty(y, y + h);
 }
 
 /* Latin text in the 5x7 font; anything else in the 16 px font (Greek, Cyrillic names). */
