@@ -61,3 +61,9 @@ the font file itself is not distributed.
 
 "Alarm Sound Effect" by **bonzille** (OpenGameArt.org), **CC0 1.0**; see
 `assets/README.md`.
+
+## The built-in wake-up music
+
+"Good Morning" by **Cakeflaps @ You're Perfect Studio** (OpenGameArt.org),
+used under **CC0 1.0**, and "Motivation To Wake Up" by **Alex McCulloch /
+Pro Sensory** (OpenGameArt.org), **CC0 1.0**; see `assets/README.md`.
