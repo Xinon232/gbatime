@@ -1,4 +1,4 @@
-# gbatime 4.5
+# gbatime 4.6
 
 ## Instruction manual
 
@@ -79,13 +79,14 @@ off. A running countdown or stopwatch is shown at the top right.
 - **Sound**: *Built-in alarm*, the music *Good Morning* or *Motivation To
   Wake Up* (both built in, no card needed), or one of the files in the
   folder `gbatime`.
-  A picks a sound. A on the sound that is already picked (the one with
-  the tick) plays it, so you hear what it sounds like; A again stops it.
-  START plays any selected sound the same way.
+  A picks a sound: the tick moves to it and the list stays open. A on
+  the sound with the tick plays it, so you hear what it sounds like; A
+  again stops it. START plays any selected sound the same way. B goes
+  back with the sound picked.
 - Alarms and settings are saved on the SD card in `gbatime/GBATIME.SYS`.
 
 ```screens
-04-sound Choosing a sound (START listens)
+04-sound Choosing a sound (A on the ticked one listens, B goes back)
 05-settings Settings
 06-time-format Time format
 ```
@@ -205,7 +206,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 4.5 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 4.6 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are

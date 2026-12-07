@@ -37,7 +37,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.5"
+#define VERSION "4.6"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -469,8 +469,13 @@ static int pick_sound(const char *title, char *name) {
       else { sound_start(pick); previewing = 1; }
       continue;
     }
-    if (k == KEY_A && strlen(pick) < SOUND_NAME) { strcpy(name, pick); r = 1; }
-    break;
+    if (k == KEY_A && strlen(pick) < SOUND_NAME) {    /* A on another sound: it is chosen (the tick moves); the list stays */
+      if (previewing) { sound_stop(); previewing = 0; }
+      strcpy(name, pick);
+      r = 1;
+      continue;
+    }
+    break;                                            /* B: back, with the sound chosen */
   }
   if (previewing) { sound_stop(); previewing = 0; }
   return r;
@@ -819,6 +824,31 @@ static void footer(void) {
   }
 }
 
+/* The sound's name between the time and the switch (x 200): right-aligned,
+ * cut with "..." when it is longer. */
+#define SND_X0 76
+#define SND_X1 192
+static void small_fit(const char *s, int w, char *out) {
+  if (strlen(s) < SOUND_NAME && (int)small_width(s) <= w) { strcpy(out, s); return; }
+  const char *p = s, *last = s;
+  char buf[SOUND_NAME + 4];
+  for (;;) {                                       /* whole characters (UTF-8) while they fit with "..." */
+    const char *q = p;
+    if (!*q) break;
+    utf8_next(&q);
+    size_t k = (size_t)(q - s);
+    if (k > SOUND_NAME - 1) break;
+    memcpy(buf, s, k);
+    strcpy(buf + k, "...");
+    if ((int)small_width(buf) > w) break;
+    last = p = q;
+  }
+  size_t k = (size_t)(last - s);
+  while (k && s[k - 1] == ' ') k--;               /* (no space before the dots) */
+  memcpy(out, s, k);
+  strcpy(out + k, "...");
+}
+
 static void draw_alarm_row(unsigned i) {
   if (i < main_top || i >= main_top + LIST_ROWS) return;
   int y = LIST_Y + (int)(i - main_top) * ROW_H;
@@ -834,10 +864,14 @@ static void draw_alarm_row(unsigned i) {
   char t[16];
   fmt_hm(t, a->minute);
   txt_draw_bg(6, y, 6, 120, t, 0, a->on ? C_BLACK : C_GREY, bg);
-  const char *snd = sound_title(a->sound);
-  int sw = (int)small_width(snd);
-  if (sw > 120) sw = 120;
-  small_draw(180 - sw > 80 ? 180 - sw : 80, y + 5, snd, C_GREY);
+  char snd[SOUND_NAME + 4], nm[SOUND_NAME + 4];
+  strcpy(nm, sound_title(a->sound));
+  if (a->sound[0] == '*') {                        /* (the built-in music: without " (music)" here) */
+    size_t n = strlen(nm);
+    if (n > 8 && !strcmp(nm + n - 8, " (music)")) nm[n - 8] = 0;
+  }
+  small_fit(nm, SND_X1 - SND_X0, snd);
+  small_draw(SND_X1 - (int)small_width(snd), y + 5, snd, C_GREY);
   /* a switch: on (blue, right) / off (grey, left) */
   ui_fill(200, y + 4, 28, 9, a->on ? 0x5e88 : C_LIGHT);
   ui_fill(a->on ? 219 : 201, y + 5, 8, 7, C_WHITE);
