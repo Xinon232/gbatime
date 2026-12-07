@@ -261,7 +261,7 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
-LOCK_STYLES = ['Light', 'Dark', 'Night', 'Big clock', 'Big clock light', 'Analog', 'Info panel', 'Drifting', 'Sunrise']
+LOCK_STYLES = ['Light', 'Dark', 'Night', 'Big clock', 'Big clock light', 'Analog', 'Analog light', 'Info panel', 'Drifting', 'Sunrise']
 
 
 def t_lock_styles(c):

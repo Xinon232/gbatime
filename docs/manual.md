@@ -1,4 +1,4 @@
-# gbatime 1.0
+# gbatime 4.2
 
 ## Instruction manual
 
@@ -144,21 +144,23 @@ What the locked screen looks like is chosen in Settings, **Lock screen**:
 | Big clock | the hours above the minutes, as large as the screen allows; the next alarm and a countdown at the side |
 | Big clock light | the Big clock in black on white |
 | Analog | a clock face with hands; the next alarm is the short orange hand |
+| Analog clock light | the Analog clock in black on white |
 | Info panel | the time with seconds, the next alarm with a bar that fills as it comes, the countdown with its bar, the stopwatch |
 | Drifting | the time moves to another place every minute, so no part of a backlit screen shows the same all night; the unlock hint shows for 10 seconds |
 | Sunrise | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
 
 ```screens
-39-lock-choice Settings, Lock screen
+40-lock-choice Settings, Lock screen
 30-lock-light Light (the default)
 31-lock-dark Dark
 32-lock-night Night
 33-lock-big Big clock
 34-lock-big-light Big clock light
 35-lock-analog Analog
-36-lock-info Info panel
-37-lock-drifting Drifting
-38-lock-sunrise Sunrise, 12 minutes before the alarm
+36-lock-analog-light Analog clock light
+37-lock-info Info panel
+38-lock-drifting Drifting
+39-lock-sunrise Sunrise, 12 minutes before the alarm
 ```
 
 ## Importing sounds
@@ -202,7 +204,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 1.0 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 4.2 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
