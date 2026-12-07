@@ -25,7 +25,8 @@ struct settings {
   int8_t correction;         /* clock correction, seconds per day (-60..60) */
   uint8_t count_h, count_m, count_s;   /* the countdown's last duration (default 5 min) */
   uint8_t lock_style;        /* LOCK_* (main.c), default 0: Light */
-  uint8_t reserved[57];
+  uint8_t boost;             /* volume boost: 0 not set (+6 dB), else 1 + index into boost_gains (Off, +3, +6, +9 dB) */
+  uint8_t reserved[56];
 };
 
 struct alarm {

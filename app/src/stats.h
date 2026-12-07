@@ -84,7 +84,7 @@ struct gbv_stats {
   uint32_t alarms_fired, snoozes, stops, missed;                      /* 1216: rings started; snoozes; stopped by A; ended unanswered (5 min) */
   uint32_t ring_default, ring_loops, imports_ok, imports_failed;      /* 1232: rings with the built-in sound; times the sound started again; imports */
   uint32_t copy_bytes, stopwatch_ms, countdown_ms, alarm_count;       /* 1248: bytes of the last import; stopwatch shown; countdown left; alarms */
-  uint32_t main_view, snd_kind, snd_errors, countdown_ends;           /* 1264: 0 clock / 1 stopwatch / 2 countdown; sound playing (0 none, 1 MP3, 2 GAC, 3 built-in); sound files that failed; countdowns ended */
+  uint32_t main_view, snd_kind, snd_errors, countdown_ends;           /* 1264: 0 clock / 1 stopwatch / 2 countdown; sound playing (0 none, 1 built-in, 2 MP3, 3 GAC: sound.h); sound files that failed; countdowns ended */
 };
 _Static_assert(__builtin_offsetof(struct gbv_stats, seek) == 256, "stats layout");
 _Static_assert(sizeof(struct gbv_stats) == 1280, "stats layout");

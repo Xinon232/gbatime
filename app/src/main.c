@@ -37,7 +37,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.3"
+#define VERSION "4.5"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -269,7 +269,6 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
   previewing = 0;
   s->ring_kind = what + 1;
   s->ring_vbl = vblank_count;
-  s->ring_default = sound_start(sound) == SND_DEFAULT;
   int64_t t0 = clock_run_ms();
   ui_begin();
   ui_fill(0, 0, 240, 160, C_WHITE);
@@ -280,6 +279,8 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
   center_small(146, what == RING_ALARM ? "A: Stop      B: Snooze" : "A: Stop", C_GREY);
   s->screen = SCR_RING;
   stats_text(t);
+  scr_present();                    /* the screen first (shown at the next refresh), then the sound's first 0.25 s */
+  s->ring_default = sound_start(sound) == SND_DEFAULT;
   input_reset();
   input_guard();
   unsigned shown = ~0u, flash = ~0u;
@@ -463,7 +464,7 @@ static int pick_sound(const char *title, char *name) {
     ui_begin();
     unsigned k = list_run(&l);
     const char *pick = l.sel < SOUND_BUILTINS ? sound_builtin[l.sel] : browse_name(l.sel - SOUND_BUILTINS);
-    if (k == KEY_START) {
+    if (k == KEY_START || (k == KEY_A && !strcmp(pick, name))) {   /* START, or A on the sound already chosen: listen (again: stop) */
       if (previewing) { sound_stop(); previewing = 0; }
       else { sound_start(pick); previewing = 1; }
       continue;
@@ -687,7 +688,10 @@ static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark",
                                                     "Drifting", "Info panel", "Night", "Sunrise"};
 
 /* ---- settings ---- */
-enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
+enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_VOLUME, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
+/* Volume boost: 1 + level in the save (0: not set, +6 dB) */
+static unsigned boost_level(void) { return save.set.boost >= 1 && save.set.boost <= 4 ? save.set.boost - 1u : 2u; }
+static const char *const boost_names[4] = {"Off", "+3 dB", "+6 dB", "+9 dB"};
 static void settings_row(const struct list *l, unsigned i, struct row *o) {
   (void)l;
   char *t = o->text;
@@ -695,6 +699,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   case SET_TIME: fmt_s(t, "Set time"); fmt_hm(o->right, now_minute()); break;
   case SET_FORMAT: fmt_s(t, save.set.time_format == FMT_12H ? "Time format: 6:56 pm" : "Time format: 18:56"); break;
   case SET_SNOOZE: t = fmt_s(t, "Snooze: "); t = fmt_u(t, snooze_minutes[save.set.snooze]); fmt_s(t, " min"); break;
+  case SET_VOLUME: t = fmt_s(t, "Volume boost: "); fmt_s(t, boost_names[boost_level()]); break;
   case SET_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
   case SET_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
   case SET_CORR: {
@@ -723,13 +728,29 @@ static const char *const about_lines[4][9] = {
 };
 
 static void settings_screen(void) {
-  struct list l = {.title = "Settings", .count = SET_COUNT, .exits = KEY_A | KEY_B | KEY_SELECT, .screen = SCR_SETTINGS,
-                   .row = settings_row};
+  struct list l = {.title = "Settings", .count = SET_COUNT, .exits = KEY_A | KEY_B | KEY_SELECT | KEY_LEFT | KEY_RIGHT,
+                   .screen = SCR_SETTINGS, .row = settings_row};
   for (;;) {
     ui_begin();
     unsigned k = list_run(&l);
+    if (k == KEY_LEFT || k == KEY_RIGHT) {
+      if (l.sel == SET_VOLUME) {                      /* changed right on the row: Left / Right */
+        unsigned v = (boost_level() + (k == KEY_RIGHT ? 1u : 3u)) % 4u;
+        save.set.boost = (uint8_t)(v + 1);
+        sound_boost(v);
+        save_now();
+      }
+      continue;
+    }
     if (k != KEY_A) return;
     switch (l.sel) {
+    case SET_VOLUME: {                                 /* A: the next level (Off after +9) */
+      unsigned v = (boost_level() + 1u) % 4u;
+      save.set.boost = (uint8_t)(v + 1);
+      sound_boost(v);
+      save_now();
+      break;
+    }
     case SET_TIME: set_time(0); break;
     case SET_FORMAT: {
       static const char *const opts[2] = {"18:56", "6:56 pm"};
@@ -1367,6 +1388,7 @@ int main(void) {
     wait_ok("gbatime", t);
   }
   clock_correction(save.set.correction);
+  sound_boost(boost_level());
   ui_tick = app_tick;
   ui_idle = sound_idle;
   s->state = ST_PICKER;
