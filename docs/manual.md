@@ -138,25 +138,27 @@ What the locked screen looks like is chosen in Settings, **Lock screen**:
 
 | Design | |
 |---|---|
-| Dark (default) | big light digits on dark grey, the next alarm, a running countdown |
+| Light (default) | black on white, like the rest of gbatime: the time, the next alarm, a running countdown |
+| Dark | the same in light grey on dark grey |
 | Night | the same in dim red on black: hardly any light in a dark bedroom |
 | Big clock | the hours above the minutes, as large as the screen allows; the next alarm and a countdown at the side |
+| Big clock light | the Big clock in black on white |
 | Analog | a clock face with hands; the next alarm is the short orange hand |
 | Info panel | the time with seconds, the next alarm with a bar that fills as it comes, the countdown with its bar, the stopwatch |
 | Drifting | the time moves to another place every minute, so no part of a backlit screen shows the same all night; the unlock hint shows for 10 seconds |
-| Light | black on white, like the rest of gbatime |
 | Sunrise | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
 
 ```screens
-29-lock-choice Settings, Lock screen
-21-lock-dark Dark
-22-lock-night Night
-23-lock-big Big clock
-24-lock-analog Analog
-25-lock-info Info panel
-26-lock-drifting Drifting
-27-lock-light Light
-28-lock-sunrise Sunrise, 12 minutes before the alarm
+39-lock-choice Settings, Lock screen
+30-lock-light Light (the default)
+31-lock-dark Dark
+32-lock-night Night
+33-lock-big Big clock
+34-lock-big-light Big clock light
+35-lock-analog Analog
+36-lock-info Info panel
+37-lock-drifting Drifting
+38-lock-sunrise Sunrise, 12 minutes before the alarm
 ```
 
 ## Importing sounds
