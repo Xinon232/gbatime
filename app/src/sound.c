@@ -23,6 +23,17 @@
 extern const int8_t default_alarm[];
 extern const uint32_t default_alarm_len;
 
+/* the built-in music (default_alarm.S) */
+extern const uint8_t music_morning[], music_morning_end[], music_wake[], music_wake_end[];
+const char *const sound_builtin[SOUND_BUILTINS] = {"", "*morning", "*wake"};
+static const char *const builtin_titles[SOUND_BUILTINS] = {"Built-in alarm", "Good Morning (music)", "Motivation To Wake Up (music)"};
+
+const char *sound_title(const char *name) {
+  for (unsigned i = 0; i < SOUND_BUILTINS; i++)
+    if (!strcmp(name, sound_builtin[i])) return builtin_titles[i];
+  return name[0] == '*' ? builtin_titles[0] : name;
+}
+
 /* gbv_gac.c's limiter curve (gbavideo had it in the video overlay) */
 const int16_t boost_curve[257] = BOOST_CURVE;
 
@@ -57,12 +68,32 @@ static HMP3Decoder dec;
 static struct song_rs rs;
 static struct gbv_gacblk gb;
 static char path[sizeof ROOT + SOUND_NAME + 1];
+static int gain = GAIN;
+/* built-in music: MP3 frames in the ROM */
+static const uint8_t *rom_start, *rom_p, *rom_end;
+static struct MP3Header rom_first;
+
+static int rom_mp3_next(uint8_t **f, unsigned *bytes) {
+  while (rom_p + 4 <= rom_end) {
+    struct MP3Header h;
+    if (mp3_header(rom_p, &h) && rom_p + h.bytes <= rom_end) {
+      *f = (uint8_t *)rom_p;
+      *bytes = h.bytes;
+      rom_p += h.bytes;
+      return 1;
+    }
+    rom_p++;                                         /* (resync) */
+  }
+  return 0;
+}
 
 static void decoder_start(void) {
   arena_used = 0;
   dec = MP3InitDecoder();
-  const struct MP3Header *h = sf_mp3_first();
-  unsigned hq = h && h->rate >= 32000 && h->bitrate <= 256;   /* gbamp3's band choice */
+  const struct MP3Header *h = rom_start ? &rom_first : sf_mp3_first();
+  /* All bands only where the decoder keeps headroom for the loop's restart
+   * (measured, 44.1 kHz: mono 192 kbps 84 %, stereo 128 kbps 92 % of the CPU). */
+  unsigned hq = h && h->rate >= 32000 && h->bitrate <= 192000 && (h->channels == 1 || h->rate <= 32000);
   STATS->song_mp3_mode = 1u + hq;
   if (dec) MP3SetOutputMode(dec, (int)(1u + hq));
   memset(&rs, 0, sizeof rs);
@@ -78,7 +109,8 @@ static int rewind_file(void) {
     gb.skip = 0;
     return 0;
   }
-  if (sf_open(path, SONG_MP3, fbuf) < 0) return -1;
+  if (rom_start) rom_p = rom_start;
+  else if (sf_open(path, SONG_MP3, fbuf) < 0) return -1;
   decoder_start();
   return 0;
 }
@@ -114,13 +146,13 @@ static int decode_one(void) {
       gbv_gacblk_begin(&gb, b, sf_gac()->channels, frames, gb.skip);
       have_block = 1;
     }
-    n = gbv_gacblk_units(&gb, 16, oa, ob, GAIN, &err9);
+    n = gbv_gacblk_units(&gb, 16, oa, ob, gain, &err9);
     if (!gb.left) { have_block = 0; gb.skip = 0; }
     s->song_frames++;
   } else {
     uint8_t *f;
     unsigned bytes;
-    int r = sf_mp3_next(&f, &bytes);
+    int r = rom_start ? rom_mp3_next(&f, &bytes) : sf_mp3_next(&f, &bytes);
     if (r <= 0) return r;
     if (!dec) return -1;
     unsigned char *in = f;
@@ -138,7 +170,7 @@ static int decode_one(void) {
     rs.step = step;
     rs.scale = scale;
     rs.shift = sh;
-    rs.gain = GAIN;
+    rs.gain = gain;
     rs.err = err9;
     n = song_resample(&rs, pcm, (unsigned)fi.outputSamps, oa, ob, OUT_MAX);
     err9 = rs.err;
@@ -148,7 +180,8 @@ static int decode_one(void) {
 }
 
 static void close_file(void) {
-  if (kind == SND_MP3 || kind == SND_GAC) sf_close();
+  if ((kind == SND_MP3 && !rom_start) || kind == SND_GAC) sf_close();
+  rom_start = 0;
   huffTablePtr = huffTable;
 }
 
@@ -202,7 +235,25 @@ unsigned sound_start(const char *name) {
   loops_empty = 0;
   audio_reset(0);
   kind = SND_NONE;
-  unsigned k = name && name[0] ? sf_kind_of(name) : SONG_NONE;
+  gain = GAIN;
+  rom_start = 0;
+  unsigned k = name && name[0] && name[0] != '*' ? sf_kind_of(name) : SONG_NONE;
+  if (name && name[0] == '*') {                     /* built-in music */
+    const uint8_t *a = 0, *b = 0;
+    if (!strcmp(name, sound_builtin[1])) { a = music_morning; b = music_morning_end; }
+    if (!strcmp(name, sound_builtin[2])) { a = music_wake; b = music_wake_end; }
+    if (a && mp3_header(a, &rom_first)) {
+      rom_start = rom_p = a;
+      rom_end = b;
+      memcpy(huff, huffTable, HUFF_BYTES);
+      huffTablePtr = huff;
+      kind = SND_MP3;
+      reload = 512;
+      gain = 256;                                    /* (levelled when it was made) */
+      iwov_use(IWOV_MP3);
+      decoder_start();
+    }
+  }
   if (k != SONG_NONE && strlen(name) < SOUND_NAME) {
     strcpy(path, ROOT "/");
     strcat(path, name);

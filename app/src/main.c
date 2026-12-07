@@ -428,36 +428,38 @@ static unsigned snd_files;
 static const char *snd_cur;
 static void sound_row(const struct list *l, unsigned i, struct row *o) {
   (void)l;
-  if (i == 0) {
-    strcpy(o->text, "Built-in alarm");
-    if (!snd_cur[0]) o->flags |= RF_CHECK;
+  if (i < SOUND_BUILTINS) {
+    strcpy(o->text, sound_title(sound_builtin[i]));
+    if (!strcmp(snd_cur, sound_builtin[i])) o->flags |= RF_CHECK;
     return;
   }
-  if (i > snd_files) {
+  i -= SOUND_BUILTINS;
+  if (i >= snd_files) {
     strcpy(o->text, "Import sounds: START on the clock");
     o->flags |= RF_SUB;
     return;
   }
-  const char *n = browse_name(i - 1);
+  const char *n = browse_name(i);
   strncpy(o->text, n, sizeof o->text - 1);
   if (!strcmp(n, snd_cur)) o->flags |= RF_CHECK;
 }
-
-static const char *sound_title(const char *name) { return name[0] ? name : "Built-in alarm"; }
 
 /* name: SOUND_NAME bytes; A picks (1), B leaves it (0). START plays / stops a preview. */
 static int pick_sound(const char *title, char *name) {
   snd_files = card_ok ? browse_scan(ROOT, BROWSE_FILES) : 0;
   snd_cur = name;
-  struct list l = {.title = title, .count = snd_files + 1 + (snd_files == 0), .exits = KEY_A | KEY_B | KEY_START,
+  struct list l = {.title = title, .count = snd_files + SOUND_BUILTINS + (snd_files == 0), .exits = KEY_A | KEY_B | KEY_START,
                    .screen = SCR_SOUND, .row = sound_row};
-  int f = name[0] ? browse_find(name) : -1;
-  l.sel = f >= 0 ? (unsigned)f + 1 : 0;
+  l.sel = 0;
+  for (unsigned b = 0; b < SOUND_BUILTINS; b++)
+    if (!strcmp(name, sound_builtin[b])) l.sel = b;
+  int f = name[0] && name[0] != '*' ? browse_find(name) : -1;
+  if (f >= 0) l.sel = (unsigned)f + SOUND_BUILTINS;
   int r = 0;
   for (;;) {
     ui_begin();
     unsigned k = list_run(&l);
-    const char *pick = l.sel == 0 ? "" : browse_name(l.sel - 1);
+    const char *pick = l.sel < SOUND_BUILTINS ? sound_builtin[l.sel] : browse_name(l.sel - SOUND_BUILTINS);
     if (k == KEY_START) {
       if (previewing) { sound_stop(); previewing = 0; }
       else { sound_start(pick); previewing = 1; }
@@ -698,7 +700,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
 
 static const char *const about_titles[4] = {"About", "Controls", "Controls", "Sounds and the card"};
 static const char *const about_lines[4][9] = {
-    {"gbatime " VERSION, "An alarm clock for the GBA.", "Halim Jarrar, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#The built-in alarm: CC0 (manual).",
+    {"gbatime " VERSION, "An alarm clock for the GBA.", "Halim Jarrar, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#Built-in sounds: CC0 (manual).",
      "#MP3: Helix (RealNetworks RPSL).", "#SD card: gbaSD and FatFs.", "#Fonts: SuperFW, 5x7.", "#Keep the GBA switched on."},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: import, SELECT: settings", "L / R: stopwatch, countdown",
      "#Everywhere", "Hold B 1 s: back to the clock", "L + R: lock", "Hold START 1 s: unlock"},

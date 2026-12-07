@@ -5,7 +5,8 @@
 gbatime turns the Game Boy Advance into an alarm clock. It shows the time
 in big digits, rings up to ten alarms every day, and has a stopwatch and a
 countdown. An alarm plays an `.mp3` or `.gac` file from the SD card of a
-SuperCard SD, EZ-Flash Omega or EverDrive GBA, or the built-in alarm sound.
+SuperCard SD, EZ-Flash Omega or EverDrive GBA, the built-in alarm sound, or
+one of two built-in pieces of wake-up music.
 Ringing, A stops it and B snoozes it. L+R locks the keys while the screen
 keeps showing the time.
 
@@ -75,7 +76,9 @@ off. A running countdown or stopwatch is shown at the top right.
   built-in sound.
 - **Edit** (hold A 1 s on an alarm): *Time*, *Alarm: On / Off*, *Sound*,
   *Delete alarm* (asks first). B goes back and saves.
-- **Sound**: *Built-in alarm* or one of the files in the folder `gbatime`.
+- **Sound**: *Built-in alarm*, the music *Good Morning* or *Motivation To
+  Wake Up* (both built in, no card needed), or one of the files in the
+  folder `gbatime`.
   START plays the selected sound (again: stops it), A picks it.
 - Alarms and settings are saved on the SD card in `gbatime/GBATIME.SYS`.
 
@@ -172,7 +175,7 @@ original file stays where it was.
 ## Without an SD card
 
 gbatime also works without a card (or when the card cannot be read): it
-says so at start, the alarms play the built-in sound, and nothing is saved.
+says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
@@ -181,5 +184,8 @@ permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
 drawn from the Inter font (SIL Open Font License 1.1). The built-in alarm
-is "Alarm Sound Effect" by bonzille (OpenGameArt.org, CC0). The full
+is "Alarm Sound Effect" by bonzille (OpenGameArt.org, CC0). The built-in
+music is "Good Morning" by Cakeflaps @ You're Perfect Studio and
+"Motivation To Wake Up" by Alex McCulloch / Pro Sensory (both
+OpenGameArt.org, CC0). The full
 credits are in `NOTICES.md`.

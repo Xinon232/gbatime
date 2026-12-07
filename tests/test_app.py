@@ -193,6 +193,18 @@ def t_alarm_hard(c, model):
           f"underruns {d['underruns']} errors {d['song_errors']} decoder {busy:.0f} % of the CPU")
 
 
+def t_alarm_music(c, name, model):
+    """The built-in music (MP3 in the ROM) for 30 s: the better band mode, no gap."""
+    img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, name)]))
+    log = c.work / f'snd-{name[1:]}-{model}.raw'
+    d = ring_run(c, img, log, model=model, after=f'+{frames(30)}:A')
+    busy = 100 * d['song_cycles'] / (d['song_frames'] * 1152 / 44100 * 16777216) if d['song_frames'] else 0
+    check(f'built-in music {name} ({model}): plays from the ROM, 30 s without a gap', d['stops'] == 1 and d['ring_default'] == 0 and d['song_frames'] > 1000
+          and d['underruns'] == 0 and d['song_errors'] == 0 and d['snd_errors'] == 0 and d['song_mp3_mode'] == 2,
+          f"frames {d['song_frames']} underruns {d['underruns']} errors {d['song_errors']} mode {d['song_mp3_mode']} decoder {busy:.0f} % of the CPU")
+    check(f'built-in music {name} ({model}): heard', rms(log) > 25, f'rms {rms(log):.0f}')
+
+
 def t_alarm_missing(c):
     img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, 'Gone.mp3')]))
     d = ring_run(c, img)
@@ -278,7 +290,7 @@ def t_alarm_edit(c, m):
     check('new alarm: saved (8:05, on, built-in sound)', sv and sv[2] == [(8 * 60 + 5, 1, '')], str(sv and sv[2]))
     check('new alarm: selected in the list', d['sel'] == 1 and d['alarm_count'] == 1)
     # its page: Sound -> the file (rows: Built-in alarm, Wake Up.mp3) ; Alarm: Off ; back
-    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+10:A', '+10:DOWN', '+10:A', 'w27:', '+20:DOWN', '+10:A', 'w26:',
+    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+10:A', '+10:DOWN', '+10:A', 'w27:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w26:',
          '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
@@ -337,7 +349,8 @@ def main():
     tests = [('boot', lambda: t_boot_clock(c)), ('correction', lambda: t_correction(c)), ('default', lambda: t_alarm_default(c)),
              ('mp3', lambda: [t_alarm_file(c, m, 'mp3', x) for x in models]),
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
-             ('hard', lambda: [t_alarm_hard(c, x) for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
+             ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
+             ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]

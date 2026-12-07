@@ -1,7 +1,8 @@
 /* Halim Jarrar, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
  * gbatime's alarm sound: an .mp3 or .gac file in /gbatime (gbavideo's song
  * decoders, mono), or the built-in alarm (default_sound.h, in ROM), played
- * in a loop until it is stopped. The caller pumps it every refresh. A file
+ * in a loop until it is stopped; also two pieces of wake-up music kept in
+ * the ROM as MP3s. The caller pumps it every refresh. A file
  * that cannot be played (missing, not a song, a card error) is replaced by
  * the built-in alarm, so an alarm is always heard. */
 #ifndef GBT_SOUND_H
@@ -18,4 +19,10 @@ void sound_pump(void);
 int sound_idle(void);
 void sound_stop(void);
 unsigned sound_kind(void);
+/* The built-in sounds: "" (the alarm), then music in the ROM, named with a
+ * '*' (no file name on the card has one). */
+#define SOUND_BUILTINS 3
+extern const char *const sound_builtin[SOUND_BUILTINS];
+/* What the lists show for a sound's name. */
+const char *sound_title(const char *name);
 #endif
