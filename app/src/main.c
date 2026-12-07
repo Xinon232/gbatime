@@ -676,10 +676,10 @@ static void import_screen(void) {
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_DARK, LOCK_NIGHT, LOCK_BIG, LOCK_ANALOG, LOCK_INFO, LOCK_DRIFT, LOCK_LIGHT, LOCK_SUNRISE, LOCK_STYLES };
-static const char *const lock_names[LOCK_STYLES] = {"Dark", "Night (dim red)", "Big clock", "Analog clock", "Info panel",
-                                                    "Drifting clock", "Light", "Sunrise (wake-up light)"};
-static const char *const lock_short[LOCK_STYLES] = {"Dark", "Night", "Big clock", "Analog", "Info panel", "Drifting", "Light", "Sunrise"};
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_NIGHT, LOCK_BIG, LOCK_BIG_LIGHT, LOCK_ANALOG, LOCK_INFO, LOCK_DRIFT, LOCK_SUNRISE, LOCK_STYLES };
+static const char *const lock_names[LOCK_STYLES] = {"Light", "Dark", "Night (dim red)", "Big clock", "Big clock light", "Analog clock",
+                                                    "Info panel", "Drifting clock", "Sunrise (wake-up light)"};
+static const char *const lock_short[LOCK_STYLES] = {"Light", "Dark", "Night", "Big clock", "Big clock light", "Analog", "Info panel", "Drifting", "Sunrise"};
 
 /* ---- settings ---- */
 enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
@@ -1132,7 +1132,7 @@ static void lock_info(const struct lock_look *k) {
 static void lock_screen(void) {
   volatile struct gbv_stats *s = STATS;
   s->locked = 1;
-  unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_DARK;
+  unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_LIGHT;
   s->lock_screen = style;
   int redraw = 1;
   uint32_t shown = ~0u, shown_min = ~0u, hint_until = 0, step = ~0u;
@@ -1151,9 +1151,10 @@ static void lock_screen(void) {
     int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
-      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT ? look_light : look_dark;
+      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT ? look_light : look_dark;
       switch (style) {
-      case LOCK_BIG: if (min != shown_min || cd_state != CD_IDLE) lock_big(&k, min != shown_min); break;
+      case LOCK_BIG:
+      case LOCK_BIG_LIGHT: if (min != shown_min || cd_state != CD_IDLE) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG: if (min != shown_min || cd_state != CD_IDLE) lock_analog(&k, min != shown_min); break;
       case LOCK_INFO:
         lock_info(&k);

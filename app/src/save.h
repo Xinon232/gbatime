@@ -24,7 +24,7 @@ struct settings {
   uint8_t snooze;            /* index into snooze_minutes (default 1: 9 min) */
   int8_t correction;         /* clock correction, seconds per day (-60..60) */
   uint8_t count_h, count_m, count_s;   /* the countdown's last duration (default 5 min) */
-  uint8_t lock_style;        /* LOCK_* (main.c), default 0: Dark */
+  uint8_t lock_style;        /* LOCK_* (main.c), default 0: Light */
   uint8_t reserved[57];
 };
 
