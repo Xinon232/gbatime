@@ -362,10 +362,45 @@ def t_pick_listen(c):
     k = k[:-1] + ['+60:A', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(30))
     check('sound list: A again stops it', d['screen'] == SCR['SOUND'] and d['snd_kind'] == 0, f"screen {d['screen']} playing {d['snd_kind']}")
-    k = k[:-1] + ['+20:DOWN', '+10:A', 'w26:', '+20:B', 'w20:', '+30:']
+    k = k[:-1] + ['+20:DOWN', '+10:A', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    check('sound list: A on another sound chooses it, the list stays, nothing plays', d['screen'] == SCR['SOUND'] and d['snd_kind'] == 0,
+          f"screen {d['screen']} playing {d['snd_kind']}")
+    k = k[:-1] + ['+20:A', '+60:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    check('sound list: A again on the newly chosen sound plays it', d['screen'] == SCR['SOUND'] and d['snd_kind'] == 2,
+          f"screen {d['screen']} playing {d['snd_kind']}")
+    k = k[:-1] + ['+20:B', 'w26:', '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
-    check('sound list: A on another sound chooses it', d['snd_kind'] == 0 and sv and sv[2] == [(9 * 60, 1, '*morning')], str(sv and sv[2]))
+    check('sound list: B goes back (the sound stops), the choice saved', d['snd_kind'] == 0 and sv and sv[2] == [(9 * 60, 1, '*morning')],
+          str(sv and sv[2]))
+
+
+def t_long_names(c, m):
+    """The clock's alarm rows: a long sound name stops before the switch
+    (x 200), cut with "...": nothing but the row's colour from x 193 to 199."""
+    long = c.work / 'A very long name for an alarm sound.mp3'
+    long.write_bytes(m['mp3'].read_bytes())
+    img = c.card(gbatime=[long], save=common.save_bytes(alarms=[(6 * 60, 1, '*wake'), (7 * 60, 0, long.name), (8 * 60, 1, '*morning')]))
+    d = c.work / 'shots-long'
+    for f in d.glob('*.ppm') if d.exists() else []:
+        f.unlink()
+    c.run(img, keys(set_time(5, 0), 'w20:', '+40:SHOT', '+20:'), max_frames=frames(30), shots=d)
+    from PIL import Image
+    shot = sorted(d.glob('ui-*.ppm'))
+    im = Image.open(shot[-1]).convert('RGB') if shot else None
+    bad = []
+    if im:
+        for row in range(3):
+            y0 = 80 + (row + 1) * 16                       # (row 0: + New alarm; 16 px a row)
+            bg = im.getpixel((196, y0 + 1))
+            for y in range(y0, y0 + 16):
+                if any(im.getpixel((x, y)) != bg for x in range(193, 200)):
+                    bad.append(row)
+                    break
+    check('clock: long sound names (Motivation To Wake Up, a long file) end before the on / off switch', im is not None and not bad,
+          f'rows with text at the switch: {bad}')
 
 
 def t_import(c, m, model='supercard'):
@@ -397,7 +432,7 @@ def t_alarm_edit(c, m):
     check('new alarm: saved (8:05, on, built-in sound)', sv and sv[2] == [(8 * 60 + 5, 1, '')], str(sv and sv[2]))
     check('new alarm: selected in the list', d['sel'] == 1 and d['alarm_count'] == 1)
     # its page: Sound -> the file (rows: Built-in alarm, Wake Up.mp3) ; Alarm: Off ; back
-    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+10:A', '+10:DOWN', '+10:A', 'w27:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w26:',
+    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+10:A', '+10:DOWN', '+10:A', 'w27:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', '+20:B', 'w26:',
          '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
@@ -458,7 +493,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
