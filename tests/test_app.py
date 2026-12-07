@@ -261,19 +261,19 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
-LOCK_STYLES = ['Light', 'Dark', 'Night', 'Big clock', 'Big clock light', 'Analog', 'Analog light', 'Info panel', 'Drifting', 'Sunrise']
+LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock', 'Drifting clock', 'Info panel', 'Night', 'Sunrise']
 
 
 def t_lock_styles(c):
-    # a new save: Light; Settings: Lock screen -> Analog (6th of the list), saved; L + R then shows it
+    # a new save: Clock light; Settings: Lock screen -> Analog clock dark (4th of the list), saved; L + R then shows it
     img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN',
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
          '+10:A', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
-    check('lock screen: Light by default', d['lock_screen'] == 0 and d['screen'] == SCR['LOCK'], f"style {d['lock_screen']}")
+    check('lock screen: Clock light by default', d['lock_screen'] == 0 and d['screen'] == SCR['LOCK'], f"style {d['lock_screen']}")
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
-    check('Settings: Lock screen -> Analog, saved, used by L + R', sv and sv[1]['lock_style'] == 5 and d['lock_screen'] == 5 and d['screen'] == SCR['LOCK'],
+    check('Settings: Lock screen -> Analog clock dark, saved, used by L + R', sv and sv[1]['lock_style'] == 3 and d['lock_screen'] == 3 and d['screen'] == SCR['LOCK'],
           f"saved {sv and sv[1]} shown {d['lock_screen']}")
     # every design: locked over minute changes (8:58 -> 9:00, Sunrise lights up, Drifting moves),
     # with the countdown running; an alarm rings, A, back to the lock; START held 1 s unlocks

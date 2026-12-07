@@ -34,16 +34,16 @@ def shots(c, img, script, names, max_s=200, model='supercard'):
         im.resize((480, 320), Image.NEAREST).save(OUT / f'{n}.png')
 
 
-LOCKS = ['light', 'dark', 'night', 'big', 'big-light', 'analog', 'analog-light', 'info', 'drifting', 'sunrise']
+LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big', 'drifting', 'info', 'night', 'sunrise']
 
 
 def lock_shots(c, k, S, only=None):
     """Each lock screen design (Settings: Lock screen), at 6:40 with an alarm
     at 6:52, the stopwatch and a countdown running; and the choice."""
     if not only:
-        img = c.card(save=common.save_bytes(lock_style=9))
+        img = c.card(save=common.save_bytes(lock_style=8))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', S),
-              ['40-lock-choice'], max_s=40)
+              ['39-lock-choice'], max_s=40)
     for i, name in enumerate(LOCKS):
         if only and name not in only:
             continue
