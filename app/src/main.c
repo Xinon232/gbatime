@@ -676,10 +676,12 @@ static void import_screen(void) {
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_LIGHT, LOCK_DARK, LOCK_NIGHT, LOCK_BIG, LOCK_BIG_LIGHT, LOCK_ANALOG, LOCK_ANALOG_LIGHT, LOCK_INFO, LOCK_DRIFT, LOCK_SUNRISE, LOCK_STYLES };
-static const char *const lock_names[LOCK_STYLES] = {"Light", "Dark", "Night (dim red)", "Big clock", "Big clock light", "Analog clock", "Analog clock light",
-                                                    "Info panel", "Drifting clock", "Sunrise (wake-up light)"};
-static const char *const lock_short[LOCK_STYLES] = {"Light", "Dark", "Night", "Big clock", "Big clock light", "Analog", "Analog light", "Info panel", "Drifting", "Sunrise"};
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_DRIFT, LOCK_INFO, LOCK_NIGHT, LOCK_SUNRISE, LOCK_STYLES };
+/* (pairs in light and dark are named alike) */
+static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock",
+                                                    "Drifting clock", "Info panel", "Night (dim red)", "Sunrise (wake-up light)"};
+static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big clock",
+                                                    "Drifting", "Info panel", "Night", "Sunrise"};
 
 /* ---- settings ---- */
 enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
@@ -1151,9 +1153,8 @@ static void lock_screen(void) {
     int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
-      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT ? look_light : look_dark;
+      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT || style == LOCK_DRIFT ? look_light : look_dark;
       switch (style) {
-      case LOCK_BIG:
       case LOCK_BIG_LIGHT: if (min != shown_min || cd_state != CD_IDLE) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG:
       case LOCK_ANALOG_LIGHT: if (min != shown_min || cd_state != CD_IDLE) lock_analog(&k, min != shown_min); break;

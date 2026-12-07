@@ -138,29 +138,27 @@ What the locked screen looks like is chosen in Settings, **Lock screen**:
 
 | Design | |
 |---|---|
-| Light (default) | black on white, like the rest of gbatime: the time, the next alarm, a running countdown |
-| Dark | the same in light grey on dark grey |
-| Night | the same in dim red on black: hardly any light in a dark bedroom |
+| Clock light (default) | black on white, like the rest of gbatime: the time, the next alarm, a running countdown |
+| Clock dark | the same in light grey on dark grey |
+| Analog clock light | a clock face with hands, black on white; the next alarm is the short orange hand |
+| Analog clock dark | the same in light grey on dark grey |
 | Big clock | the hours above the minutes, as large as the screen allows; the next alarm and a countdown at the side |
-| Big clock light | the Big clock in black on white |
-| Analog | a clock face with hands; the next alarm is the short orange hand |
-| Analog clock light | the Analog clock in black on white |
+| Drifting clock | like Clock light, but the time moves to another place every minute, so no part of the screen shows the same all night; the unlock hint shows for 10 seconds |
 | Info panel | the time with seconds, the next alarm with a bar that fills as it comes, the countdown with its bar, the stopwatch |
-| Drifting | the time moves to another place every minute, so no part of a backlit screen shows the same all night; the unlock hint shows for 10 seconds |
-| Sunrise | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
+| Night (dim red) | dim red on black: hardly any light in a dark bedroom |
+| Sunrise (wake-up light) | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
 
 ```screens
-40-lock-choice Settings, Lock screen
-30-lock-light Light (the default)
-31-lock-dark Dark
-32-lock-night Night
-33-lock-big Big clock
-34-lock-big-light Big clock light
-35-lock-analog Analog
-36-lock-analog-light Analog clock light
-37-lock-info Info panel
-38-lock-drifting Drifting
-39-lock-sunrise Sunrise, 12 minutes before the alarm
+39-lock-choice Settings, Lock screen
+30-lock-clock-light Clock light (the default)
+31-lock-clock-dark Clock dark
+32-lock-analog-light Analog clock light
+33-lock-analog-dark Analog clock dark
+34-lock-big Big clock
+35-lock-drifting Drifting clock
+36-lock-info Info panel
+37-lock-night Night (dim red)
+38-lock-sunrise Sunrise, 12 minutes before the alarm
 ```
 
 ## Importing sounds
