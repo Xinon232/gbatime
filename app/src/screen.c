@@ -1,0 +1,111 @@
+/* Halim Jarrar, 2026. GPL-3.0-or-later. The two pages (screen.h). */
+#include "screen.h"
+#include "hw.h"
+#include "stats.h"
+
+#define PAGE(i) ((volatile uint32_t *)(0x06000000u + (i) * 0xA000u))
+#define BG_PAL ((volatile uint16_t *)0x05000000u)
+#define CHUNK_ROWS 4u            /* rows a DMA: 240 words, ~1700 cycles, so the sound's interrupt is not held up */
+
+uint8_t scr[160 * 240] __attribute__((aligned(4)));
+static uint16_t pal[256];
+static uint8_t taken[256];
+static volatile unsigned pal_new, flip_pending;
+static int lo[2] = {0, 0}, hi[2] = {160, 160};          /* each page's rows still to copy */
+static uint16_t cache_c[4];
+static uint8_t cache_i[4], cache_ok[4], cache_next;
+
+static void free_unused(void) {
+  while (flip_pending) halt();                            /* (the page about to show is scr as it was) */
+  uint8_t used[256] = {0};
+  const uint32_t *p = (const uint32_t *)scr;
+  for (unsigned i = 0; i < 160 * 240 / 4; i++) {
+    uint32_t v = p[i];
+    used[v & 255] = used[v >> 8 & 255] = used[v >> 16 & 255] = used[v >> 24] = 1;
+  }
+  for (unsigned i = 0; i < 256; i++) taken[i] = used[i];
+  for (unsigned i = 0; i < 4; i++) cache_ok[i] = 0;
+  STATS->pal_frees++;
+}
+
+unsigned scr_color(uint16_t c) {
+  c &= 0x7fff;
+  for (unsigned i = 0; i < 4; i++)
+    if (cache_ok[i] && cache_c[i] == c) return cache_i[i];
+  int fr = -1;
+  unsigned idx = 0;
+  for (unsigned pass = 0; pass < 2; pass++) {
+    for (unsigned i = 0; i < 256; i++) {
+      if (taken[i] && pal[i] == c) { idx = i; goto found; }
+      if (!taken[i] && fr < 0) fr = (int)i;
+    }
+    if (fr >= 0) break;
+    free_unused();
+  }
+  if (fr < 0) {                                           /* (cannot happen: a screen has fewer colours) */
+    unsigned best = ~0u;
+    for (unsigned i = 0; i < 256; i++) {
+      int dr = (int)(pal[i] & 31) - (int)(c & 31), dg = (int)(pal[i] >> 5 & 31) - (int)(c >> 5 & 31), db = (int)(pal[i] >> 10) - (int)(c >> 10);
+      unsigned d = (unsigned)(dr * dr + dg * dg + db * db);
+      if (d < best) { best = d; idx = i; }
+    }
+    goto found;
+  }
+  idx = (unsigned)fr;
+  taken[idx] = 1;
+  pal[idx] = c;
+  pal_new = 1;
+  STATS->pal_used++;
+found:
+  cache_c[cache_next] = c;
+  cache_i[cache_next] = (uint8_t)idx;
+  cache_ok[cache_next] = 1;
+  cache_next = (cache_next + 1) & 3;
+  return idx;
+}
+
+void scr_dirty(int y0, int y1) {
+  if (y0 < 0) y0 = 0;
+  if (y1 > 160) y1 = 160;
+  if (y0 >= y1) return;
+  for (unsigned p = 0; p < 2; p++) {
+    if (lo[p] >= hi[p]) { lo[p] = y0; hi[p] = y1; continue; }
+    if (y0 < lo[p]) lo[p] = y0;
+    if (y1 > hi[p]) hi[p] = y1;
+  }
+}
+
+void scr_mode(void) {
+  uint16_t d = R16(REG_DISPCNT);
+  if ((d & 7) != 4) {                                     /* (the first time: both pages to copy, the palette) */
+    for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];
+    pal_new = 0;
+  }
+  R16(REG_DISPCNT) = (uint16_t)(0x0404 | (d & 0x10));     /* mode 4, BG2, the page shown */
+}
+
+void scr_present(void) {
+  if (flip_pending) return;
+  unsigned h = (R16(REG_DISPCNT) >> 4 & 1) ^ 1;           /* the hidden page */
+  if (lo[h] >= hi[h]) return;
+  for (unsigned y = (unsigned)lo[h]; y < (unsigned)hi[h]; y += CHUNK_ROWS) {
+    unsigned n = (unsigned)hi[h] - y < CHUNK_ROWS ? (unsigned)hi[h] - y : CHUNK_ROWS;
+    R32(0x040000D4) = (uint32_t)(scr + y * 240);
+    R32(0x040000D8) = (uint32_t)(PAGE(h) + y * 60);
+    R32(0x040000DC) = 0x84000000u | (n * 60);             /* 32-bit, now */
+  }
+  lo[h] = 160;
+  hi[h] = 0;
+  flip_pending = 1;
+  STATS->presents++;
+}
+
+IWRAM_CODE void scr_vblank(void) {
+  if (!flip_pending) return;
+  if (pal_new) {
+    for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];
+    pal_new = 0;
+  }
+  R16(REG_DISPCNT) ^= 0x10;
+  flip_pending = 0;
+}

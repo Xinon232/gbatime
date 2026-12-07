@@ -1,10 +1,11 @@
 /* Halim Jarrar, 2026. GPL-3.0-or-later, except the included SuperFW glyph
  * lookup and UTF-8 helpers (David Guillen Fandos, GPL-3.0-or-later) and
  * GBAVocab's fold table (GPL-3.0).
- * Text on the mode 3 screen, after gbamp3's text.c (its mode 3 path): glyph
- * lookups once per character into a column buffer, then an ARM column
- * blitter in IWRAM; the 5x7 label font (gbamp3's glyphs); folding. */
+ * Text on the screen (screen.h: palette entries in an 8-bit picture), after
+ * gbamp3's text.c: glyph lookups once per character into a column buffer,
+ * then an ARM column blitter in IWRAM; the 5x7 label font (gbamp3's glyphs); folding. */
 #include "font.h"
+#include "screen.h"
 #include <string.h>
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wsign-compare"
@@ -112,17 +113,23 @@ unsigned txt_columns(const char *s, unsigned from, unsigned width, uint16_t *out
 }
 
 /* Column k, bit j -> dst[k + 240 j] (ARM, IWRAM: from ROM this is ~10x slower). */
-IWRAM_CODE static void blit_cols(volatile uint16_t *dst, const uint16_t *c, unsigned n, unsigned fg, unsigned bg, unsigned opaque) {
+IWRAM_CODE static void blit_cols8(uint8_t *dst, const uint16_t *c, unsigned n, unsigned fg, unsigned bg, unsigned opaque) {
   for (unsigned k = 0; k < n; k++) {
     unsigned v = c[k];
-    volatile uint16_t *d = dst + k;
+    uint8_t *d = dst + k;
     if (opaque) {
-      for (unsigned j = 0; j < 16; j++, v >>= 1, d += 240) *d = (uint16_t)((v & 1) ? fg : bg);
+      for (unsigned j = 0; j < 16; j++, v >>= 1, d += 240) *d = (uint8_t)((v & 1) ? fg : bg);
     } else {
       for (; v; v >>= 1, d += 240)
-        if (v & 1) *d = (uint16_t)fg;
+        if (v & 1) *d = (uint8_t)fg;
     }
   }
+}
+/* (screen.h: 8-bit picture, palette entries) */
+static void blit_cols(int x, int y, const uint16_t *c, unsigned n, uint16_t fg, uint16_t bg, unsigned opaque, unsigned rows) {
+  unsigned f = scr_color(fg), b = opaque ? scr_color(bg) : 0;
+  blit_cols8(scr + y * 240 + x, c, n, f, b, opaque);
+  scr_dirty(y, y + (int)rows);
 }
 
 static int window(int x, int x0, int x1, unsigned skip, unsigned *from, unsigned *width) {
@@ -141,7 +148,7 @@ void txt_draw(int x, int y, int x0, int x1, const char *s, unsigned skip, uint16
   int start = window(x, x0, x1, skip, &from, &width);
   if (start < 0) return;
   unsigned n = txt_columns(s, from, width, cols);
-  blit_cols(VRAM + y * 240 + start, cols, n, fg, 0, 0);
+  blit_cols(start, y, cols, n, fg, 0, 0, 16);
 }
 
 void txt_draw_bg(int x, int y, int x0, int x1, const char *s, unsigned skip, uint16_t fg, uint16_t bg) {
@@ -151,10 +158,11 @@ void txt_draw_bg(int x, int y, int x0, int x1, const char *s, unsigned skip, uin
   unsigned from, width;
   int start = window(x, x0, x1, skip, &from, &width);
   if (start < 0) return;
+  unsigned bi = scr_color(bg);
   for (int j = 0; j < TXT_HEIGHT; j++)                      /* left of the text */
-    for (int i = x0; i < start; i++) VRAM[(y + j) * 240 + i] = bg;
+    for (int i = x0; i < start; i++) scr[(y + j) * 240 + i] = (uint8_t)bi;
   txt_columns(s, from, width, cols);
-  blit_cols(VRAM + y * 240 + start, cols, width, fg, bg, 1);
+  blit_cols(start, y, cols, width, fg, bg, 1, 16);
 }
 
 size_t txt_fit(const char *s, unsigned width, unsigned *whole) {
@@ -268,7 +276,7 @@ void small_draw(int x, int y, const char *s, uint16_t color) {
     n += SMALL_ADVANCE;
   }
   if (x + (int)n > 240) n = (unsigned)(240 - x);
-  blit_cols(VRAM + y * 240 + x, cols, n, color, 0, 0);
+  blit_cols(x, y, cols, n, color, 0, 0, 16);
 }
 
 /* ---- subtitle fonts ---- */

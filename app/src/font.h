@@ -1,5 +1,5 @@
 /* Halim Jarrar, 2026. GPL-3.0-or-later.
- * The app's text on the mode 3 screen, after gbamp3's text.c: UTF-8 text in
+ * The app's text on the screen (screen.h), after gbamp3's text.c: UTF-8 text in
  * the SuperFW 16 px font (Latin, Greek, Cyrillic), the 5x7 label font, and
  * gbamp3 / GBAVocab accent folding for sorting names. */
 #ifndef GBV_FONT_H

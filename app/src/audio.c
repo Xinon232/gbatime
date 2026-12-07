@@ -20,6 +20,7 @@
  * EZ-Flash Omega maps its kernel over the ROM. */
 #include <string.h>
 #include "audio.h"
+#include "screen.h"
 #include "input.h"
 #include "hw.h"
 #include "stats.h"
@@ -77,6 +78,7 @@ IWRAM_CODE void irq_handler(void) {
   }
   if (f & IRQ_TIMER3) clock_epochs++;              /* gbatime: the clock's turns (clock.h) */
   if (f & IRQ_VBLANK) {
+    scr_vblank();                                 /* gbatime: the page switch (screen.h) */
     STATS->vbl_now = ++vblank_count;
     uint32_t k = ~R16(REG_KEYINPUT) & 0x3FFu;
     if (k != keys_db_state || k != keys_db_raw) k = keys_debounce(k);   /* 4.1: debounced (input.h) */

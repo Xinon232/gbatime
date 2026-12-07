@@ -2,8 +2,8 @@
  * The app's screens in our apps' design (gbamp3, gbareader): white
  * background, black text, a centred title in the 5x7 font, a light-blue
  * selection bar, grey subheadings and separator lines, "Name: Value" rows,
- * long names scrolling in the selected row; drawn straight into the mode 3
- * screen (no RAM). One list widget serves every list: the files, the
+ * long names scrolling in the selected row; drawn into the 8-bit picture
+ * of screen.h (Mode 4, two pages). One list widget serves every list: the files, the
  * bookmark question, the menus and settings, the choices. */
 #ifndef GBV_UI_H
 #define GBV_UI_H
@@ -40,7 +40,7 @@ struct list {
 unsigned list_run(struct list *l);
 void list_draw(struct list *l);
 
-void ui_begin(void);     /* the UI screen mode: mode 3, BG2 unscaled, no sprites, white */
+void ui_begin(void);     /* the UI screen mode: Mode 4 (screen.h), BG2 unscaled, no sprites */
 void ui_fill(int x, int y, int w, int h, uint16_t c);
 void ui_header(const char *title, const char *right);
 void ui_message(const char *title, const char *lines);   /* a screen of text lines */

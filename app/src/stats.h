@@ -51,12 +51,12 @@ struct gbv_stats {
   uint32_t shown_vbl, start_vbl, gain, boost_from;                   /* 224: boost_from: sound read position at the key, boost_abs: where the new gain starts */
   uint32_t restarts;                                                 /* 240: sound starts (start, after seeks and pauses) */
   int32_t restart_av_max;                                            /* largest |sound read position - picture's sound position| at those starts */
-  uint32_t widescreen, pad;
+  uint32_t widescreen, pal_used;
   struct gbv_seek_log seek[16];                                      /* 256 */
   char file[64];                                                     /* 768 */
   /* Phase 2: the app */
   uint32_t screen, sel, top, count;                                  /* 832: UI screen (SCR_*), selected row, first row shown, rows */
-  uint32_t locked, lock_screen, sleeps, wakes;                       /* 848: locked (1 screen on, 2 screen off), the setting; Stop calls, wake-ups */
+  uint32_t locked, lock_screen, presents, pal_frees;                 /* 848: locked; the lock screen design; pictures shown (Mode 4 page switches); palette clean-ups */
   uint32_t angle, bookmark_saves, bookmark_frame, start_frame;       /* 864: angle; bookmarks saved; frame of the last one; keyframe playback started at */
   uint32_t saves_ok, saves_failed, seek_step, guard;                 /* 880: save file writes; seek step (s); keys guarded after a wake */
   uint32_t frames_passed_off, resync_frame, menu_opens, list_scans;  /* 896: pictures not decoded while the screen was off; first picture after it */
