@@ -675,8 +675,14 @@ static void import_screen(void) {
   }
 }
 
+/* The lock screen's designs (Settings: Lock screen). */
+enum { LOCK_DARK, LOCK_NIGHT, LOCK_BIG, LOCK_ANALOG, LOCK_INFO, LOCK_DRIFT, LOCK_LIGHT, LOCK_SUNRISE, LOCK_STYLES };
+static const char *const lock_names[LOCK_STYLES] = {"Dark", "Night (dim red)", "Big clock", "Analog clock", "Info panel",
+                                                    "Drifting clock", "Light", "Sunrise (wake-up light)"};
+static const char *const lock_short[LOCK_STYLES] = {"Dark", "Night", "Big clock", "Analog", "Info panel", "Drifting", "Light", "Sunrise"};
+
 /* ---- settings ---- */
-enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_CDSOUND, SET_CORR, SET_ABOUT, SET_COUNT };
+enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
 static void settings_row(const struct list *l, unsigned i, struct row *o) {
   (void)l;
   char *t = o->text;
@@ -685,6 +691,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   case SET_FORMAT: fmt_s(t, save.set.time_format == FMT_12H ? "Time format: 6:56 pm" : "Time format: 18:56"); break;
   case SET_SNOOZE: t = fmt_s(t, "Snooze: "); t = fmt_u(t, snooze_minutes[save.set.snooze]); fmt_s(t, " min"); break;
   case SET_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
+  case SET_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
   case SET_CORR: {
     int c = save.set.correction;
     t = fmt_s(t, "Clock correction: ");
@@ -735,6 +742,11 @@ static void settings_screen(void) {
       char n[SOUND_NAME];
       strcpy(n, save.countdown_sound);
       if (pick_sound("Countdown sound", n) && strcmp(n, save.countdown_sound)) { strcpy(save.countdown_sound, n); save_now(); }
+      break;
+    }
+    case SET_LOCK: {
+      int c = ui_choose("Lock screen", lock_names, LOCK_STYLES, save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0, SCR_CHOICE);
+      if (c >= 0 && (unsigned)c != save.set.lock_style) { save.set.lock_style = (uint8_t)c; save_now(); }
       break;
     }
     case SET_CORR: {
@@ -938,41 +950,234 @@ static void hint_again(void) {
 }
 
 /* ---- lock ---- */
+#define LOCK_HINT "Locked: hold START to unlock"
+#define RGB(r, g, b) ((uint16_t)((r) | (g) << 5 | (b) << 10))
+#define C_ORANGE RGB(31, 15, 0)
+
+struct lock_look { uint16_t bg, fg, dim; };
+static const struct lock_look look_dark = {C_DARK, 0x6318, C_DIM}, look_night = {C_BLACK, RGB(13, 0, 0), RGB(10, 0, 0)},
+                              look_light = {C_WHITE, C_BLACK, C_GREY};
+
+/* ms until the next ring (a snooze or the next alarm that is on); -1: none */
+static int64_t next_ring_ms(void) {
+  if (snooze_at >= 0) return snooze_at - clock_abs_ms();
+  unsigned m = 0, d = next_alarm(&m);
+  if (!d) return -1;
+  return (int64_t)d * 60000 - clock_tod_ms() % 60000u;
+}
+
+/* Sunrise: dark until 30 min before the next ring, then through red and
+ * orange to a warm light; the digits turn dark once the light is bright. */
+#define SUNRISE_MS (30 * 60000)
+static unsigned sunrise_step(void) {             /* 0 (dark) .. 32 (the ring) */
+  int64_t t = next_ring_ms();
+  if (t < 0 || t >= SUNRISE_MS) return 0;
+  return (unsigned)(32 - t * 32 / SUNRISE_MS);
+}
+static unsigned lerp(unsigned a, unsigned b, unsigned k, unsigned n) { return (a * (n - k) + b * k) / n; }
+static struct lock_look sunrise_look(unsigned k) {
+  static const uint8_t key[3][3] = {{2, 2, 2}, {20, 5, 2}, {31, 25, 14}};   /* dark, red, warm light */
+  unsigned a = k < 16 ? 0 : 1, kk = k < 16 ? k : k - 16;
+  if (k >= 32) a = 1, kk = 16;
+  uint16_t bg = RGB(lerp(key[a][0], key[a + 1][0], kk, 16), lerp(key[a][1], key[a + 1][1], kk, 16), lerp(key[a][2], key[a + 1][2], kk, 16));
+  struct lock_look l = {bg, 0x6318, C_DIM};
+  if (k >= 20) { l.fg = RGB(8, 3, 1); l.dim = RGB(12, 6, 2); }
+  else if (k >= 8) { l.fg = RGB(31, 24, 18); l.dim = RGB(24, 14, 10); }
+  return l;
+}
+
+/* The lines under the time: the next alarm, a countdown. */
+static void lock_lines(char *next, char *cd) {
+  next_text(next);
+  cd[0] = 0;
+  if (cd_state != CD_IDLE) {
+    char *o = fmt_s(cd, cd_state == CD_RUN ? "Countdown " : "Countdown paused ");
+    fmt_hms(o, (cd_left_ms() + 999) / 1000);
+  }
+}
+
+/* Dark, Night, Light, Sunrise, Drifting: the time and two lines, at an offset. */
+static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
+  char c[8], t[64], u[64];
+  int pm;
+  uint32_t tod = clock_tod_ms();
+  fmt_clock(c, tod / 60000u, &pm);
+  lock_lines(t, u);
+  int w = digits_width(&digits_big, c), x = (240 - w) / 2 + dx;
+  ui_fill(0, 0, 240, hint ? 140 : 160, k->bg);
+  digits_draw(&digits_big, x, 36 + dy, c, k->fg, k->bg);
+  if (save.set.time_format == FMT_12H) small_draw(x + w + 4, 68 + dy, pm ? "pm" : "am", k->dim);
+  small_draw((240 - (int)small_width(t)) / 2 + dx, 96 + dy, t, k->dim);
+  if (u[0]) small_draw((240 - (int)small_width(u)) / 2 + dx, 110 + dy, u, k->dim);
+}
+
+/* Drifting: a new place every minute, so no pixel shows the same all night. */
+static void drift_offset(unsigned minute, int *dx, int *dy) {
+  uint32_t h = minute * 2654435761u;
+  h ^= h >> 15;
+  *dx = (int)(h % 41u) - 20;              /* the block is up to 200 px wide */
+  *dy = (int)(h / 41u % 61u) - 32;        /* 36..118 moves within 4..146 */
+}
+
+/* Big clock: the hours above the minutes, as large as the screen allows. */
+static void lock_big(const struct lock_look *k, int full) {
+  char c[8], hh[4], mm[4], t[64], u[64];
+  int pm;
+  fmt_clock(c, clock_tod_ms() / 60000u, &pm);
+  char *colon = strchr(c, ':');
+  unsigned n = (unsigned)(colon - c);
+  memcpy(hh, c, n);
+  hh[n] = 0;
+  strcpy(mm, colon + 1);
+  int r = 12 + 2 * digits_huge.width[0];          /* right of the digits */
+  int x = r + 12;
+  if (full) {
+    ui_fill(0, 0, 240, 160, k->bg);
+    digits_draw(&digits_huge, r - digits_width(&digits_huge, hh), 4, hh, k->fg, k->bg);
+    digits_draw(&digits_huge, 12, 83, mm, k->fg, k->bg);
+  } else {
+    ui_fill(x, 0, 240 - x, 160, k->bg);
+  }
+  if (save.set.time_format == FMT_12H) txt_draw(x, 8, x, 240, pm ? "pm" : "am", 0, k->dim);
+  lock_lines(t, u);
+  unsigned m = 0;
+  if (snooze_at >= 0) { small_draw(x, 52, "Snoozed", k->dim); fmt_hm(t, (unsigned)(snooze_at / 60000 % 1440)); }
+  else if (next_alarm(&m)) { small_draw(x, 52, "Alarm", k->dim); fmt_hm(t, m); }
+  else t[0] = 0;
+  if (t[0]) txt_draw(x, 62, x, 240, t, 0, k->fg);
+  if (u[0]) { small_draw(x, 92, "Countdown", k->dim); fmt_hms(u, (cd_left_ms() + 999) / 1000); txt_draw(x, 102, x, 240, u, 0, k->fg); }
+  small_draw(x, 136, "Hold START", k->dim);
+  small_draw(x, 146, "to unlock", k->dim);
+}
+
+/* Analog clock: hands, and the next alarm as a short orange hand. */
+static const int16_t sin60[16] = {0, 107, 213, 316, 416, 512, 602, 685, 761, 828, 887, 935, 974, 1002, 1018, 1024};
+static int isin(unsigned k) {                    /* sin(k * 6 degrees) * 1024 */
+  k %= 60;
+  if (k <= 15) return sin60[k];
+  if (k <= 30) return sin60[30 - k];
+  if (k <= 45) return -sin60[k - 30];
+  return -sin60[60 - k];
+}
+static void dot(int x, int y, int r, uint16_t c) { ui_fill(x - r, y - r, 2 * r + 1, 2 * r + 1, c); }
+static void hand(int cx, int cy, unsigned pos, unsigned len, int r, uint16_t c) {   /* pos: 0..59 from 12 */
+  int ex = cx + isin(pos) * (int)len / 1024, ey = cy - isin(pos + 15) * (int)len / 1024;
+  int n = (int)len;
+  for (int i = 0; i <= n; i++) dot(cx + (ex - cx) * i / n, cy + (ey - cy) * i / n, r, c);
+}
+#define AN_X 120
+#define AN_Y 62
+#define AN_R 56
+static void lock_analog(const struct lock_look *k, int full) {
+  unsigned now = now_minute(), m = 0;
+  char t[64], u[64];
+  if (!full) {                                     /* (the countdown's second) */
+    lock_lines(t, u);
+    ui_fill(0, 136, 240, 9, k->bg);
+    center_small(137, u, k->dim);
+    return;
+  }
+  ui_fill(0, 0, 240, 160, k->bg);
+  for (unsigned i = 0; i < 60; i++) {
+    int x = AN_X + isin(i) * AN_R / 1024, y = AN_Y - isin(i + 15) * AN_R / 1024;
+    dot(x, y, i % 5 ? 0 : (i % 15 ? 1 : 2), i % 5 ? k->dim : k->fg);
+  }
+  if (snooze_at >= 0) m = (unsigned)(snooze_at / 60000 % 1440);
+  if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, AN_Y, (m % 720) / 12, 30, 1, C_ORANGE);
+  hand(AN_X, AN_Y, (now % 720) / 12, 34, 2, k->fg);
+  hand(AN_X, AN_Y, now % 60, 52, 1, k->fg);
+  dot(AN_X, AN_Y, 3, k->fg);
+  lock_lines(t, u);
+  center_small(126, t, k->dim);
+  center_small(137, u, k->dim);
+  center_small(150, LOCK_HINT, k->dim);
+}
+
+/* Info panel: the time with seconds, the next alarm with a bar that fills
+ * as it comes, a countdown with its bar, the stopwatch. */
+static void bar(int y, uint32_t part, uint32_t whole, const struct lock_look *k, uint16_t c) {
+  ui_fill(12, y, 216, 5, k->dim);
+  if (whole) ui_fill(12, y, (int)(216u * (part > whole ? whole : part) / whole), 5, c);
+}
+static void lock_info(const struct lock_look *k) {
+  char c[8], t[64], u[64];
+  int pm;
+  uint32_t tod = clock_tod_ms();
+  fmt_clock(c, tod / 60000u, &pm);
+  ui_fill(0, 0, 240, 140, k->bg);
+  int w = digits_width(&digits_big, c), x = (240 - w - 24) / 2;
+  digits_draw(&digits_big, x, 8, c, k->fg, k->bg);
+  fmt_2(t, tod / 1000u % 60u)[0] = 0;
+  txt_draw(x + w + 6, 30, 0, 240, t, 0, k->fg);
+  if (save.set.time_format == FMT_12H) small_draw(x + w + 6, 14, pm ? "pm" : "am", k->dim);
+  lock_lines(t, u);
+  txt_draw(12, 56, 0, 240, t, 0, k->fg);
+  int64_t left = next_ring_ms();
+  if (snooze_at >= 0) bar(74, (uint32_t)(snooze_minutes[save.set.snooze] * 60000 - (left > 0 ? left : 0)), snooze_minutes[save.set.snooze] * 60000u, k, C_ORANGE);
+  else if (left >= 0) bar(74, (uint32_t)(86400000 - left), 86400000u, k, C_ORANGE);
+  int y = 86;
+  if (u[0]) {
+    txt_draw(12, y, 0, 240, u, 0, k->fg);
+    uint32_t total = ((uint32_t)save.set.count_h * 3600 + save.set.count_m * 60u + save.set.count_s) * 1000u;
+    bar(y + 18, cd_left_ms(), total, k, 0x7e8a);
+    y += 30;
+  }
+  if (sw_run || sw_acc) {
+    char *o = fmt_s(t, sw_run ? "Stopwatch " : "Stopwatch stopped ");
+    fmt_hms(o, sw_ms() / 1000);
+    txt_draw(12, y, 0, 240, t, 0, k->fg);
+  }
+}
+
 static void lock_screen(void) {
   volatile struct gbv_stats *s = STATS;
   s->locked = 1;
+  unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_DARK;
+  s->lock_screen = style;
   int redraw = 1;
-  uint32_t shown = ~0u;
+  uint32_t shown = ~0u, shown_min = ~0u, hint_until = 0, step = ~0u;
   for (;;) {
     if (redraw) {
       ui_begin();
-      ui_fill(0, 0, 240, 160, C_DARK);
-      small_draw((240 - (int)small_width("Locked: hold START to unlock")) / 2, 148, "Locked: hold START to unlock", C_DIM);
       s->screen = SCR_LOCK;
       input_reset();
-      shown = ~0u;
+      shown = shown_min = step = ~0u;
+      hint_until = s->vblanks + 600;           /* Drifting: the hint for 10 s */
       redraw = 0;
     }
     frame();
     if (check_events()) { redraw = 1; continue; }
-    uint32_t tod = clock_tod_ms(), sec = tod / 1000u;
+    uint32_t tod = clock_tod_ms(), sec = tod / 1000u, min = tod / 60000u;
+    int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
-      char c[8];
-      int pm;
-      fmt_clock(c, tod / 60000u, &pm);
-      int w = digits_width(&digits_big, c), x = (240 - w) / 2;
-      ui_fill(0, 20, 240, 110, C_DARK);
-      digits_draw(&digits_big, x, 36, c, 0x6318, C_DARK);
-      if (save.set.time_format == FMT_12H) small_draw(x + w + 4, 68, pm ? "pm" : "am", C_DIM);
-      char t[64];
-      next_text(t);
-      small_draw((240 - (int)small_width(t)) / 2, 96, t, C_DIM);
-      if (cd_state != CD_IDLE) {
-        char *o = fmt_s(t, cd_state == CD_RUN ? "Countdown " : "Countdown paused ");
-        fmt_hms(o, (cd_left_ms() + 999) / 1000);
-        small_draw((240 - (int)small_width(t)) / 2, 110, t, C_DIM);
+      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT ? look_light : look_dark;
+      switch (style) {
+      case LOCK_BIG: if (min != shown_min || cd_state != CD_IDLE) lock_big(&k, min != shown_min); break;
+      case LOCK_ANALOG: if (min != shown_min || cd_state != CD_IDLE) lock_analog(&k, min != shown_min); break;
+      case LOCK_INFO:
+        lock_info(&k);
+        if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
+        break;
+      case LOCK_DRIFT: {
+        int dx, dy;
+        drift_offset(min, &dx, &dy);
+        int hint = s->vblanks < hint_until;
+        lock_classic(&k, dx, dy, 0);
+        if (hint) center_small(148, LOCK_HINT, k.dim);
+        break;
       }
+      case LOCK_SUNRISE: {
+        unsigned st = sunrise_step();
+        k = sunrise_look(st);
+        if (st != step) { step = st; full = 1; }
+      } /* fall through */
+      default:
+        lock_classic(&k, 0, 0, !full);
+        if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
+        break;
+      }
+      shown_min = min;
     }
     input_frame();
     if ((input_held & KEY_START) && input_held_for(KEY_START) >= HOLD) break;

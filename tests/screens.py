@@ -34,9 +34,28 @@ def shots(c, img, script, names, max_s=200, model='supercard'):
         im.resize((480, 320), Image.NEAREST).save(OUT / f'{n}.png')
 
 
+LOCKS = ['dark', 'night', 'big', 'analog', 'info', 'drifting', 'light', 'sunrise']
+
+
+def lock_shots(c, k, S, only=None):
+    """Each lock screen design (Settings: Lock screen), at 6:40 with an alarm
+    at 6:52, the stopwatch and a countdown running; and the choice."""
+    if not only:
+        img = c.card(save=common.save_bytes(lock_style=7))
+        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', S),
+              ['29-lock-choice'], max_s=40)
+    for i, name in enumerate(LOCKS):
+        if only and name not in only:
+            continue
+        img = c.card(save=common.save_bytes(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), lock_style=i))
+        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:L', 'w21:', '+20:A', '+30:R', 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:',
+                        '+20:L+R:4', 'w24:', '+130:SHOT'), [f'{21 + i}-lock-{name}'], max_s=60)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--work')
+    ap.add_argument('--locks', help='only these lock screens (comma list)')
     a = ap.parse_args()
     work = Path(a.work or tempfile.mkdtemp(prefix='gbt-screens-'))
     work.mkdir(parents=True, exist_ok=True)
@@ -45,6 +64,8 @@ def main():
     m = t.media(work)
     k = t.keys
     S = '+40:SHOT'
+    if a.locks:
+        return lock_shots(c, k, S, a.locks.split(','))
     alarms = [(6 * 60 + 30, 1, ''), (7 * 60, 1, m['mp3'].name), (7 * 60 + 15, 0, ''), (22 * 60, 0, m['mp3'].name)]
     img = c.card(gbatime=[m['mp3']], root=[m['mp3']], folders={'/Music': [m['mp3']]},
                  save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
@@ -52,7 +73,7 @@ def main():
     shots(c, img, k('w23:', '+30:SHOT', t.set_time(6, 12)[2:], 'w20:', '+70:SHOT', '+10:DOWN', '+10:DOWN', '+10:A:70', 'w26:', S,
                     '+10:DOWN', '+10:DOWN', '+10:A', 'w27:', S, '+10:B', 'w26:', '+10:B', 'w20:', '+20:SELECT', 'w6:', S,
                     '+10:DOWN', '+10:A', 'w7:', S, '+10:B', 'w6:', '+10:UP', '+10:A', 'w23:', S, '+10:B', 'w6:', '+10:DOWN', '+10:DOWN',
-                    '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S, '+10:B', 'w6:', '+10:B', 'w20:',
+                    '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S, '+10:B', 'w6:', '+10:B', 'w20:',
                     '+20:START', 'w13:', S, '+10:B', 'w20:', '+20:'),
           ['01-set-time', '02-clock', '03-alarm', '04-sound', '05-settings', '06-time-format', '07-set-time-again', '08-about',
            '09-controls'])
@@ -68,6 +89,7 @@ def main():
     # the import browser
     img = c.card(root=[m['mp3']], folders={'/Music': [m['mp3']]})
     shots(c, img, k(t.set_time(8, 0), 'w20:', '+20:START', 'w13:', S, '+10:DOWN', '+10:A', 'w10:', S), ['10-import', '20-imported'], max_s=60)
+    lock_shots(c, k, S)
     files = sorted(OUT.glob('[0-9]*.png'))
     sheet = Image.new('RGB', (2 * 480 + 30, ((len(files) + 1) // 2) * 330 + 10), (200, 200, 200))
     for i, f in enumerate(files):

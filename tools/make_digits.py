@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Halim Jarrar, 2026. GPL-3.0-or-later.
 """Writes app/src/digits.h: the clock's big digits ("0".."9", ":"), drawn
-from Inter SemiBold (SIL Open Font License 1.1, rsms.me/inter) at two sizes,
+from Inter SemiBold (SIL Open Font License 1.1, rsms.me/inter) at three sizes (huge: the Big clock lock screen),
 anti-aliased with 16 levels (4 bits a pixel). Every digit gets the same
 advance (the widest), so the time does not shift as it counts.
 
@@ -13,7 +13,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 R = Path(__file__).resolve().parent.parent
 FONT = sys.argv[1] if len(sys.argv) > 1 else '/usr/share/fonts/opentype/inter/Inter-SemiBold.otf'
-SIZES = {'big': 56, 'mid': 36}
+SIZES = {'big': 56, 'mid': 36, 'huge': 96}
 CHARS = '0123456789:'
 
 

@@ -261,6 +261,29 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
+LOCK_STYLES = ['Dark', 'Night', 'Big clock', 'Analog', 'Info panel', 'Drifting', 'Light', 'Sunrise']
+
+
+def t_lock_styles(c):
+    # Settings: Lock screen -> Analog (4th of the list), saved; L + R then shows it
+    img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
+         '+10:A', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('Settings: Lock screen -> Analog, saved, used by L + R', sv and sv[1]['lock_style'] == 3 and d['lock_screen'] == 3 and d['screen'] == SCR['LOCK'],
+          f"saved {sv and sv[1]} shown {d['lock_screen']}")
+    # every design: locked over minute changes (8:58 -> 9:00, Sunrise lights up, Drifting moves),
+    # with the countdown running; an alarm rings, A, back to the lock; START held 1 s unlocks
+    for i, name in enumerate(LOCK_STYLES):
+        img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')], lock_style=i))
+        k = [set_time(8, 58), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+20:L+R:4', 'w24:', 'w25:', '+60:A', 'w24:', '+120:START:70', 'w20:', '+30:']
+        d = c.run(img, keys(*k), max_frames=frames(200))
+        check(f'lock screen {name}: shown for 2 min, the alarm rings over it, back, unlocked', d['lock_screen'] == i and d['alarms_fired'] == 1
+              and d['stops'] == 1 and d['screen'] == SCR['CLOCK'] and d['locked'] == 0 and d['events_fired'] == len(d['events']),
+              f"style {d['lock_screen']} fired {d['alarms_fired']} screen {d['screen']} events {d['events_fired']}/{len(d['events'])}")
+
+
 def t_import(c, m, model='supercard'):
     img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
     # START: the browser at the root ("Music" folder first, then the file); A on the file imports it
@@ -351,7 +374,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
