@@ -42,7 +42,7 @@ def lock_shots(c, k, S, only=None):
     at 6:52, the stopwatch and a countdown running; and the choice."""
     if not only:
         img = c.card(save=common.save_bytes(lock_style=8))
-        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', S),
+        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', S),
               ['39-lock-choice'], max_s=40)
     for i, name in enumerate(LOCKS):
         if only and name not in only:
@@ -69,14 +69,13 @@ def main():
     alarms = [(6 * 60 + 30, 1, ''), (7 * 60, 1, m['mp3'].name), (7 * 60 + 15, 0, ''), (22 * 60, 0, m['mp3'].name)]
     img = c.card(gbatime=[m['mp3']], root=[m['mp3']], folders={'/Music': [m['mp3']]},
                  save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
-    # boot, clock, alarm page, sound picker, settings, a choice, about
+    # boot, clock, alarm page, sound picker, settings, a choice, about (at most 64 events a run)
     shots(c, img, k('w23:', '+30:SHOT', t.set_time(6, 12)[2:], 'w20:', '+70:SHOT', '+10:DOWN', '+10:DOWN', '+10:A:70', 'w26:', S,
                     '+10:DOWN', '+10:DOWN', '+10:A', 'w27:', S, '+10:B', 'w26:', '+10:B', 'w20:', '+20:SELECT', 'w6:', S,
-                    '+10:DOWN', '+10:A', 'w7:', S, '+10:B', 'w6:', '+10:UP', '+10:A', 'w23:', S, '+10:B', 'w6:', '+10:DOWN', '+10:DOWN',
-                    '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S, '+10:B', 'w6:', '+10:B', 'w20:',
-                    '+20:START', 'w13:', S, '+10:B', 'w20:', '+20:'),
-          ['01-set-time', '02-clock', '03-alarm', '04-sound', '05-settings', '06-time-format', '07-set-time-again', '08-about',
-           '09-controls'])
+                    '+10:DOWN', '+10:A', 'w7:', S, '+10:B', 'w6:', '+10:UP', '+10:A', 'w23:', S, '+10:B', 'w6:', '+10:B', 'w20:', '+20:'),
+          ['01-set-time', '02-clock', '03-alarm', '04-sound', '05-settings', '06-time-format', '07-set-time-again'])
+    shots(c, img, k(t.set_time(6, 12), 'w20:', '+20:SELECT', 'w6:', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN',
+                    '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S), ['08-about', '09-controls'], max_s=60)
     # stopwatch, countdown, lock, ring, missed (the 6:30 alarm)
     img = c.card(gbatime=[m['mp3']], save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
     shots(c, img, k(t.set_time(6, 29), 'w20:', '+20:L', 'w21:', '+20:A', '+200:SHOT', '+10:R', 'w20:', '+20:R', 'w22:', S, '+10:A',

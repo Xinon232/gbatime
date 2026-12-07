@@ -267,7 +267,7 @@ LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock 
 def t_lock_styles(c):
     # a new save: Clock light; Settings: Lock screen -> Analog clock dark (4th of the list), saved; L + R then shows it
     img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
          '+10:A', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
     check('lock screen: Clock light by default', d['lock_screen'] == 0 and d['screen'] == SCR['LOCK'], f"style {d['lock_screen']}")
@@ -323,6 +323,49 @@ def t_no_flicker(c):
         total = sum(n for _, n in pics)
         check(f'no flicker: {name} ({total} refreshes, {len(pics)} pictures)', total == BURST and len(pics) >= 2 and not short,
               f'pictures shown one refresh only: {len(short)} of {len(inner)}')
+
+
+def t_volume(c, m):
+    # Settings, Volume boost (4th row): +6 dB at first; Right: +9, A: Off, Left: +9, Left: +6, A: +9
+    img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:RIGHT', '+20:']
+    c.run(img, keys(*k), max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    check('Volume boost: Right on the row: +9 dB, saved', sv and sv[1]['boost'] == 4, str(sv and sv[1]))
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', '+20:']
+    c.run(img, keys(*k), max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    check('Volume boost: A after +9 dB: Off', sv and sv[1]['boost'] == 1, str(sv and sv[1]))
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:LEFT', '+10:LEFT', '+20:']
+    c.run(img, keys(*k), max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    check('Volume boost: Left twice from Off: +6 dB', sv and sv[1]['boost'] == 3, str(sv and sv[1]))
+    # louder with each step: the built-in alarm, an MP3, the built-in music
+    for what, snd, files in (('built-in alarm', '', []), ('MP3 file', m['mp3'].name, [m['mp3']]), ('built-in music', '*morning', [])):
+        r = []
+        for b in (1, 2, 3, 4):
+            img = c.card(gbatime=files, save=common.save_bytes(alarms=[(7 * 60, 1, snd)], boost=b))
+            log = c.work / f'vol-{b}.raw'
+            d = ring_run(c, img, log)
+            r.append(rms(log))
+        ok = r[0] < r[1] < r[2] < r[3] and 1.25 < r[1] / r[0] < 1.6 and r[3] / r[0] > 1.8
+        check(f'Volume boost: {what} louder with each step (rms Off / +3 / +6 / +9)', ok and d['underruns'] == 0, ' / '.join(f'{x:.0f}' for x in r))
+
+
+def t_pick_listen(c):
+    # an alarm's Sound: A on the sound already chosen plays it, A again stops it; A on another chooses it
+    img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
+    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+8:DOWN', '+10:A', 'w27:', '+20:A', '+60:']
+    d = c.run(img, keys(*k), max_frames=frames(30))
+    check('sound list: A on the chosen sound plays it (the list stays)', d['screen'] == SCR['SOUND'] and d['snd_kind'] == 1,
+          f"screen {d['screen']} playing {d['snd_kind']}")
+    k = k[:-1] + ['+60:A', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(30))
+    check('sound list: A again stops it', d['screen'] == SCR['SOUND'] and d['snd_kind'] == 0, f"screen {d['screen']} playing {d['snd_kind']}")
+    k = k[:-1] + ['+20:DOWN', '+10:A', 'w26:', '+20:B', 'w20:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('sound list: A on another sound chooses it', d['snd_kind'] == 0 and sv and sv[2] == [(9 * 60, 1, '*morning')], str(sv and sv[2]))
 
 
 def t_import(c, m, model='supercard'):
@@ -415,7 +458,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:

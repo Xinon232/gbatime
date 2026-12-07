@@ -19,6 +19,8 @@ void sound_pump(void);
 int sound_idle(void);
 void sound_stop(void);
 unsigned sound_kind(void);
+/* Settings, Volume boost: 0 Off, 1 +3, 2 +6 (default), 3 +9 dB (from the next start). */
+void sound_boost(unsigned level);
 /* The built-in sounds: "" (the alarm), then music in the ROM, named with a
  * '*' (no file name on the card has one). */
 #define SOUND_BUILTINS 3

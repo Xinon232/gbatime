@@ -17,7 +17,11 @@
 
 #define FILL_TARGET 8192u        /* samples ahead (0.25 s at 32768 Hz) */
 #define OUT_MAX 4096u
-#define GAIN 512                 /* +6 dB with the soft limiter (an alarm should be heard) */
+/* the gain: Settings, Volume boost (Off, +3, +6 (default), +9 dB), with
+ * gbamp3's soft limiter (boost.h) */
+static unsigned boost_level = 2;
+void sound_boost(unsigned level) { boost_level = level < BOOST_LEVELS ? level : 2; }
+#define GAIN ((int)boost_gains[boost_level])
 
 /* the built-in alarm (default_alarm.S): 9-bit halves a[], then b[], 32768 Hz */
 extern const int8_t default_alarm[];
@@ -68,7 +72,7 @@ static HMP3Decoder dec;
 static struct song_rs rs;
 static struct gbv_gacblk gb;
 static char path[sizeof ROOT + SOUND_NAME + 1];
-static int gain = GAIN;
+static int gain = 512;
 /* built-in music: MP3 frames in the ROM */
 static const uint8_t *rom_start, *rom_p, *rom_end;
 static struct MP3Header rom_first;
@@ -115,6 +119,22 @@ static int rewind_file(void) {
   return 0;
 }
 
+/* The built-in alarm's 9-bit samples (halves a, b) with the gain and the
+ * limiter, to 9 bits again, noise shaped: returns the error carried on
+ * (ARM in IWRAM: ten times faster than from ROM). */
+IWRAM_CODE static int32_t boost9(const int8_t *a, const int8_t *b, unsigned n, int8_t *oa, int8_t *ob, int g, int32_t e) {
+  for (unsigned i = 0; i < n; i++) {
+    int y = boost_apply(((int)a[i] + b[i]) * 128, g) + e;
+    if (y > 32511) y = 32511;
+    else if (y < -32768) y = -32768;
+    int q = (y + 64) >> 7;
+    e = y - (q << 7);
+    oa[i] = (int8_t)(q >> 1);
+    ob[i] = (int8_t)(q - (q >> 1));
+  }
+  return e;
+}
+
 /* One piece: 1, 0 at the end, -1 an error. */
 static int decode_one(void);
 static int decode_step(void) {
@@ -133,7 +153,13 @@ static int decode_one(void) {
     uint32_t len = default_alarm_len;
     n = len - def_pos < 1024u ? len - def_pos : 1024u;
     if (!n) return 0;
-    audio_push(default_alarm + def_pos, default_alarm + len + def_pos, n, wr_abs += n);
+    const int8_t *a = default_alarm + def_pos, *b = default_alarm + len + def_pos;
+    if (gain != 256) {                               /* the 9-bit samples through the boost (noise shaped again) */
+      err9 = boost9(a, b, n, oa, ob, gain, err9);
+      a = oa;
+      b = ob;
+    }
+    audio_push(a, b, n, wr_abs += n);
     def_pos += n;
     return 1;
   }
@@ -192,6 +218,7 @@ static void use_default(void) {
   audio_reset(0);
   R16(0x04000088) = 0x0200;
   kind = SND_DEFAULT;
+  gain = GAIN;
   reload = 512;
   def_pos = 0;
   STATS->snd_kind = kind;
@@ -249,7 +276,6 @@ unsigned sound_start(const char *name) {
       huffTablePtr = huff;
       kind = SND_MP3;
       reload = 512;
-      gain = 256;                                    /* (levelled when it was made) */
       iwov_use(IWOV_MP3);
       decoder_start();
     }
