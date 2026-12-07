@@ -130,13 +130,33 @@ is at the top right.
 
 ## Lock
 
-**L+R** locks gbatime: the screen turns dark with big digits, the next
-alarm and a running countdown. All keys do nothing, except **START held for
+**L+R** locks gbatime: all keys do nothing, except **START held for
 1 second**, which unlocks. Alarms and the countdown still ring while
 locked; A or B work then as usual, and the lock comes back afterwards.
 
+What the locked screen looks like is chosen in Settings, **Lock screen**:
+
+| Design | |
+|---|---|
+| Dark (default) | big light digits on dark grey, the next alarm, a running countdown |
+| Night | the same in dim red on black: hardly any light in a dark bedroom |
+| Big clock | the hours above the minutes, as large as the screen allows; the next alarm and a countdown at the side |
+| Analog | a clock face with hands; the next alarm is the short orange hand |
+| Info panel | the time with seconds, the next alarm with a bar that fills as it comes, the countdown with its bar, the stopwatch |
+| Drifting | the time moves to another place every minute, so no part of a backlit screen shows the same all night; the unlock hint shows for 10 seconds |
+| Light | black on white, like the rest of gbatime |
+| Sunrise | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
+
 ```screens
-14-lock Locked
+29-lock-choice Settings, Lock screen
+21-lock-dark Dark
+22-lock-night Night
+23-lock-big Big clock
+24-lock-analog Analog
+25-lock-info Info panel
+26-lock-drifting Drifting
+27-lock-light Light
+28-lock-sunrise Sunrise, 12 minutes before the alarm
 ```
 
 ## Importing sounds
@@ -164,6 +184,7 @@ original file stays where it was.
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
 | Snooze | 5, 9 (default) or 10 minutes |
 | Countdown sound | the sound when the countdown ends |
+| Lock screen | the design of the locked screen (see *Lock*) |
 | Clock correction | -60 to +60 seconds a day (default 0) |
 | About | version, controls, credits |
 

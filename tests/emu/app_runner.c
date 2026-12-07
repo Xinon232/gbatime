@@ -312,7 +312,7 @@ int main(int argc, char **argv) {
   printf("\"sd_reads\":%u,\"max_lba\":%u,\"stop_calls\":%u,\"stopped_frames\":%u,", sd_reads, max_lba, stop_calls, stopped_frames);
 #define U(f) printf("\"" #f "\":%u,", (unsigned)s.f)
 #define I(f) printf("\"" #f "\":%d,", (int)s.f)
-  U(magic); U(state); U(error); U(cart); U(screen); U(sel); U(top); U(count); U(locked); U(saves_ok); U(saves_failed);
+  U(magic); U(state); U(error); U(cart); U(screen); U(sel); U(top); U(count); U(locked); U(lock_screen); U(saves_ok); U(saves_failed);
   U(list_scans); U(iwov); U(song_frames); U(song_errors); U(song_mp3_mode); U(underruns); U(audio_played); U(guard);
   U(tod_ms); U(clock_sets); U(ring_kind); U(ring_vbl); U(alarms_fired); U(snoozes); U(stops); U(missed);
   U(ring_default); U(ring_loops); U(imports_ok); U(imports_failed); U(copy_bytes); U(stopwatch_ms); U(countdown_ms);
