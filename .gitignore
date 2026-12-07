@@ -1,0 +1,6 @@
+app/build/
+__pycache__/
+*.pyc
+*.img
+*.raw
+*.ppm

@@ -1,0 +1,185 @@
+# gbatime 1.0
+
+## Instruction manual
+
+gbatime turns the Game Boy Advance into an alarm clock. It shows the time
+in big digits, rings up to ten alarms every day, and has a stopwatch and a
+countdown. An alarm plays an `.mp3` or `.gac` file from the SD card of a
+SuperCard SD, EZ-Flash Omega or EverDrive GBA, or the built-in alarm sound.
+Ringing, A stops it and B snoozes it. L+R locks the keys while the screen
+keeps showing the time.
+
+## Quickstart
+
+1. **Copy** `gbatime.gba` anywhere on the SD card, and the sounds you want
+   to wake up to (`.mp3`, or gbamp3's `.gac`) anywhere too.
+2. **Start** `gbatime.gba`. Set the time first: Up / Down change the hours,
+   Right moves to the minutes, A confirms.
+3. **Add an alarm**: on *+ New alarm*, press A, set its time, A. It is on.
+4. **Pick its sound**: press START, choose a sound file. gbatime copies it
+   into the folder `gbatime`. Then hold A for 1 second on the alarm, choose
+   *Sound* and pick the file.
+5. **Leave the GBA on.** The GBA has no clock that keeps running when it is
+   switched off, so gbatime forgets the time when you turn it off. Use L+R
+   to lock it on the nightstand.
+
+## The time
+
+The GBA has no real-time clock: gbatime counts the time with the GBA's own
+crystal, which keeps running while gbatime waits between screen refreshes.
+That is why the screen stays on and gbatime never uses the GBA's sleep
+mode: in sleep, the time would stop.
+
+- **At start** gbatime asks for the time (*What time is it?*). Up / Down
+  change the selected part, Left / Right move between hours and minutes
+  (and am / pm in the 12-hour format), A confirms. The seconds start at 0.
+- **Later**: SELECT, *Set time*.
+- **Clock correction** (Settings): every GBA's crystal is a little fast or
+  slow. If your clock gains or loses time, set how many seconds a day it is
+  off (-60 to +60). Example: it is 4 seconds slow after one day, choose +4.
+
+```screens
+01-set-time Setting the time at start
+17-set-time-12h The same in the 12-hour format
+07-set-time-again Set time in Settings
+```
+
+## The clock
+
+The clock shows the time with the seconds, the next alarm ("Next alarm
+7:00, in 8 h 12 min", or "Snoozed until 7:09"), and below the alarms, sorted
+by their time. Each alarm shows its sound and a switch: blue is on, grey is
+off. A running countdown or stopwatch is shown at the top right.
+
+| Key | What it does |
+|---|---|
+| Up / Down | choose an alarm |
+| A | turn the alarm on or off; on *+ New alarm*: a new alarm |
+| A held 1 s | edit the alarm (time, on / off, sound, delete) |
+| START | import a sound from the SD card |
+| SELECT | Settings |
+| L / R | stopwatch / countdown |
+| L+R | lock |
+
+```screens
+02-clock The clock with four alarms
+19-snoozed-12h Snoozed, 12-hour format
+03-alarm Holding A on an alarm
+```
+
+### Alarms
+
+- Up to **10 alarms**. Each one is **on or off** and rings **every day** at
+  its time (the GBA does not know the date, so there are no weekdays).
+- **+ New alarm**: A, set the time, A. The new alarm is on and plays the
+  built-in sound.
+- **Edit** (hold A 1 s on an alarm): *Time*, *Alarm: On / Off*, *Sound*,
+  *Delete alarm* (asks first). B goes back and saves.
+- **Sound**: *Built-in alarm* or one of the files in the folder `gbatime`.
+  START plays the selected sound (again: stops it), A picks it.
+- Alarms and settings are saved on the SD card in `gbatime/GBATIME.SYS`.
+
+```screens
+04-sound Choosing a sound (START listens)
+05-settings Settings
+06-time-format Time format
+```
+
+### When an alarm rings
+
+The screen shows the time and the alarm, the bar at the top blinks, and the
+sound plays in a loop.
+
+- **A**: stop.
+- **B**: snooze for 5, 9 or 10 minutes (Settings: *Snooze*, 9 by default).
+- **Nobody answers**: after 5 minutes the alarm stops by itself and
+  **Missed alarm** stays on the screen until you press A.
+- An alarm rings from every screen: the clock, the menus, the stopwatch,
+  the countdown, an import, and while locked (afterwards the lock is back).
+- If an alarm's file is missing or cannot be played, the built-in alarm
+  plays instead, so an alarm is always heard.
+
+```screens
+15-ring An alarm ringing
+18-ring-12h The same in the 12-hour format
+16-missed After 5 minutes without an answer
+```
+
+## Stopwatch and countdown
+
+L and R switch between **Stopwatch**, **Clock** and **Countdown** (the bar at
+the bottom shows where you are). Holding **B for 1 second** goes back to the
+clock from anywhere. Both keep running in the background; the current time
+is at the top right.
+
+- **Stopwatch**: A starts and stops, B (stopped) resets. Hundredths of a
+  second are shown.
+- **Countdown**: while it is not running, Left / Right choose hours,
+  minutes or seconds and Up / Down set them. A starts and pauses, B resets
+  to the time you set. At 0 it rings with its own sound (Settings:
+  *Countdown sound*); A stops it. gbatime remembers the last countdown time.
+
+```screens
+11-stopwatch Stopwatch
+12-countdown Countdown, being set
+13-countdown-running Countdown running
+```
+
+## Lock
+
+**L+R** locks gbatime: the screen turns dark with big digits, the next
+alarm and a running countdown. All keys do nothing, except **START held for
+1 second**, which unlocks. Alarms and the countdown still ring while
+locked; A or B work then as usual, and the lock comes back afterwards.
+
+```screens
+14-lock Locked
+```
+
+## Importing sounds
+
+START on the clock opens the SD card from its root: folders and `.mp3` /
+`.gac` files. A opens a folder, B goes back up (at the root: back to the
+clock). A on a file **copies** it into the folder `gbatime`; if a file of
+that name is there already, gbatime asks whether to replace it. The
+original file stays where it was.
+
+- **MP3**: any bitrate, mono or stereo (played in mono).
+- **GAC**: files made by gbamp3's converter (32768 or 44151 Hz).
+- Short sounds are fine: they loop.
+
+```screens
+10-import The import browser
+20-imported Imported
+```
+
+## Settings
+
+| Setting | |
+|---|---|
+| Set time | the time of day |
+| Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
+| Snooze | 5, 9 (default) or 10 minutes |
+| Countdown sound | the sound when the countdown ends |
+| Clock correction | -60 to +60 seconds a day (default 0) |
+| About | version, controls, credits |
+
+```screens
+08-about About
+09-controls Controls
+```
+
+## Without an SD card
+
+gbatime also works without a card (or when the card cannot be read): it
+says so at start, the alarms play the built-in sound, and nothing is saved.
+
+## About / licence
+
+gbatime 1.0 by Halim Jarrar, GPL-3.0-or-later (with an additional
+permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
+(SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
+MP3 decoder (RealNetworks Public Source License). The clock's digits are
+drawn from the Inter font (SIL Open Font License 1.1). The built-in alarm
+is "Alarm Sound Effect" by bonzille (OpenGameArt.org, CC0). The full
+credits are in `NOTICES.md`.

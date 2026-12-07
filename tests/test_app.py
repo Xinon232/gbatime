@@ -1,0 +1,356 @@
+#!/usr/bin/env python3
+# Halim Jarrar, 2026. GPL-3.0-or-later.
+"""gbatime in the emulator (mGBA with gbaSD's cart models): setting the
+time, the clock's accuracy and correction, alarms with the built-in sound,
+an MP3 and a GAC file (and a missing file), snooze, a missed alarm, the
+countdown (also in the background and while locked), the stopwatch, the
+lock, importing a sound, editing and deleting alarms, the settings and the
+save. The core runs on all three cart models (SuperCard SD, EZ-Flash Omega,
+EverDrive GBA). GAC files are made with gbamp3's tools/gbacache.py (GBAMP3 =
+its repository, default ../gbamp3-dev or ../gbamp3); without it the GAC
+check is skipped.
+
+  python3 tests/test_app.py [--work DIR] [--models all|supercard] [--sheet docs/screens.png]
+"""
+import argparse
+import os
+import subprocess
+import sys
+import tempfile
+from array import array
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import common  # noqa: E402
+from common import SCR, FPS  # noqa: E402
+
+R = Path(__file__).resolve().parents[1]
+FAILS = []
+RESULTS = []
+
+
+def check(name, ok, info=''):
+    RESULTS.append((name, bool(ok), info))
+    print(f'{"ok  " if ok else "FAIL"} {name} {info}')
+    if not ok:
+        FAILS.append(name)
+
+
+def ffmpeg(*a):
+    common.run(['ffmpeg', '-v', 'error', '-y', *a])
+
+
+def gbamp3_tools():
+    for p in [os.environ.get('GBAMP3', ''), R.parent / 'gbamp3-dev', R.parent / 'gbamp3']:
+        if p and (Path(p) / 'tools' / 'gbacache.py').exists():
+            return Path(p) / 'tools'
+    return None
+
+
+def media(w):
+    m = {}
+    p = w / 'Wake Up.mp3'
+    if not p.exists():   # a 3 s beeping tone, 128 kbps stereo 44.1 kHz with tags
+        ffmpeg('-f', 'lavfi', '-i', 'sine=frequency=880:sample_rate=44100:duration=3', '-af', 'volume=4,apulsator=hz=4,aformat=channel_layouts=stereo',
+               '-c:a', 'libmp3lame', '-b:a', '128k', '-metadata', 'title=Wake', str(p))
+    m['mp3'] = p
+    tools = gbamp3_tools()
+    if tools:
+        sys.path.insert(0, str(tools))
+        import numpy as np
+        import gbacache as g
+        p = w / 'Morning.gac'
+        if not p.exists():
+            raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(m['mp3']), '-ar', '32768', '-ac', '2', '-f', 's16le', '-'],
+                                 capture_output=True, check=True).stdout
+            pcm = np.frombuffer(raw, '<i2').reshape(-1, 2).astype(np.int64)
+            p.write_bytes(g.build(pcm, 32768, g.metadata({'title': 'Morning'}), None, channels=2))
+        m['gac'] = p
+    return m
+
+
+class Ctx:
+    def __init__(self, work, models):
+        self.work = work
+        self.rom = common.build_app()[0]
+        self.runners = common.build_runners(work)
+        self.models = models
+        self.n = 0
+
+    def card(self, **kw):
+        self.n += 1
+        img = self.work / f'card-{self.n}.img'
+        if img.exists():
+            img.unlink()
+        return common.make_card(img, self.work, **kw)
+
+    def run(self, img, keys, model='supercard', max_frames=60000, sound_log=None, shots=None):
+        env = {}
+        if sound_log:
+            env['SOUND_LOG'] = str(sound_log)
+        return common.run_app(self.runners, model, self.rom, img, keys, extra_env=env, max_frames=max_frames, shots=shots)
+
+
+# ---- key scripts (app_runner KEYS) ----
+def set_time(h, m):
+    """From the boot's time editor (12:00): to h:m (24 h), then A."""
+    k = ['w23:', '+20:']
+    dh = (h - 12) % 24
+    k += ['+8:UP'] * dh if dh <= 12 else ['+8:DOWN'] * (24 - dh)
+    k.append('+8:RIGHT')
+    k += ['+8:UP'] * m if m <= 30 else ['+8:DOWN'] * (60 - m)
+    k.append('+8:A')
+    return k
+
+
+def keys(*parts):
+    out = []
+    for p in parts:
+        out += p if isinstance(p, list) else [p]
+    return ';'.join(out)
+
+
+def newest_save(img, work):
+    sv = [common.read_save(common.card_read(img, f'/gbatime/GBATIME.SYS/SAVE{i}.DAT', work)) for i in (0, 1)]
+    sv = [x for x in sv if x]
+    return max(sv, key=lambda x: x[0]) if sv else None
+
+
+def rms(path, skip=0):
+    a = array('h', Path(path).read_bytes())
+    a = a[skip:]
+    if not a:
+        return 0.0
+    return (sum(x * x for x in a) / len(a)) ** 0.5
+
+
+def frames(seconds):
+    return int(seconds * FPS)
+
+
+# ---- the tests ----
+def t_boot_clock(c):
+    img = c.card()
+    d = c.run(img, keys(set_time(6, 59), 'w20:', f'+{frames(600)}:'), max_frames=frames(700))
+    check('boot: the time editor first, then the clock', d['clock_sets'] == 1 and d['screen'] == SCR['CLOCK'], f"screen {d['screen']}")
+    # 600 s of emulated time after the event (+ the frames after it): the clock counts the CPU's cycles
+    t = d['tod_ms'] - (6 * 3600 + 59 * 60) * 1000
+    want = (d['emu_frames'] - d['events'][len(set_time(6, 59)) - 1]['emu']) * 280896 / 16777216 * 1000
+    check('clock: counts with the CPU clock (600 s)', abs(t - want) < 60, f'{t} ms vs {want:.0f} ms')
+    check('clock: timer 3 turns counted (> 256 s)', t > 256000)
+    sv = newest_save(img, c.work)
+    check('boot: nothing saved without a change', sv is None)
+
+
+def t_correction(c):
+    img = c.card(save=common.save_bytes(correction=60))
+    d = c.run(img, keys(set_time(10, 0), 'w20:', f'+{frames(864)}:'), max_frames=frames(900))
+    t = d['tod_ms'] - 10 * 3600 * 1000
+    raw = (d['emu_frames'] - d['events'][len(set_time(10, 0)) - 1]['emu']) * 280896 / 16777216 * 1000
+    gain = t - raw
+    check('clock correction +60 s a day: +0.6 s in 864 s', 540 < gain < 660, f'{gain:.0f} ms')
+
+
+def ring_run(c, img, sound_log=None, model='supercard', after='+600:A', extra=()):
+    return c.run(img, keys(set_time(6, 59), 'w20:', 'w25:', *extra, after, 'w20:'), model=model, max_frames=frames(200), sound_log=sound_log)
+
+
+def t_alarm_default(c):
+    img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
+    log = c.work / 'snd-default.raw'
+    d = ring_run(c, img, log)
+    check('alarm (built-in sound): rang and stopped with A', d['alarms_fired'] == 1 and d['stops'] == 1, f"fired {d['alarms_fired']} stops {d['stops']}")
+    check('alarm: within the minute', d['events'][2]['emu'] - d['events'][1]['emu'] < frames(61))
+    check('alarm: the built-in sound', d['ring_default'] == 1 and d['snd_errors'] == 0)
+    check('alarm: sound heard (loud: 9-bit samples, rms of 256)', rms(log) > 25, f'rms {rms(log):.0f}')
+    check('alarm: the built-in sound loops (10 s of 5.6 s)', d['ring_loops'] >= 1, f"loops {d['ring_loops']}")
+    check('alarm: no gap in the sound', d['underruns'] == 0 and d['fifo_starved_playing'] == 0, f"underruns {d['underruns']}")
+
+
+def t_alarm_file(c, m, kind, model='supercard'):
+    name = m[kind].name
+    img = c.card(gbatime=[m[kind]], save=common.save_bytes(alarms=[(7 * 60, 1, name)]))
+    log = c.work / f'snd-{kind}-{model}.raw'
+    d = ring_run(c, img, log, model=model)
+    want = 2 if kind == 'mp3' else 3
+    check(f'alarm ({kind}, {model}): plays the file', d['alarms_fired'] == 1 and d['snd_kind'] in (0, want) and d['ring_default'] == 0
+          and d['song_frames'] > 0, f"kind {d['snd_kind']} default {d['ring_default']} frames {d['song_frames']}")
+    check(f'alarm ({kind}, {model}): no decoder error, no gap', d['song_errors'] == 0 and d['underruns'] == 0 and d['snd_errors'] == 0,
+          f"errors {d['song_errors']} underruns {d['underruns']} snd_errors {d['snd_errors']}")
+    check(f'alarm ({kind}, {model}): loops (3 s file, 10 s ringing)', d['ring_loops'] >= 2, f"loops {d['ring_loops']}")
+    check(f'alarm ({kind}, {model}): sound heard', rms(log) > 25, f'rms {rms(log):.0f}')
+
+
+def t_alarm_hard(c, model):
+    """A 320 kbps / 44.1 kHz stereo MP3 (the decoder's hardest kind) for 20 s."""
+    hard = c.work / 'Loud Song 320.mp3'
+    if not hard.exists():
+        ffmpeg('-f', 'lavfi', '-i', 'anoisesrc=d=30:c=pink:r=44100:a=0.4', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '320k', str(hard))
+    img = c.card(gbatime=[hard], save=common.save_bytes(alarms=[(7 * 60, 1, hard.name)]))
+    d = ring_run(c, img, model=model, after=f'+{frames(20)}:A')
+    busy = 100 * d['song_cycles'] / (d['song_frames'] * 1152 / 44100 * 16777216) if d['song_frames'] else 0
+    check(f'alarm 320 kbps MP3 ({model}): 20 s without a gap, stopped with A', d['stops'] == 1 and d['underruns'] == 0 and d['song_errors'] == 0,
+          f"underruns {d['underruns']} errors {d['song_errors']} decoder {busy:.0f} % of the CPU")
+
+
+def t_alarm_missing(c):
+    img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, 'Gone.mp3')]))
+    d = ring_run(c, img)
+    check('alarm with a missing file: the built-in sound instead', d['alarms_fired'] == 1 and d['ring_default'] == 1 and d['snd_errors'] == 1,
+          f"default {d['ring_default']} errors {d['snd_errors']}")
+
+
+def t_snooze_missed(c):
+    img = c.card(save=common.save_bytes(snooze=0, alarms=[(7 * 60, 1, '')]))
+    d = c.run(img, keys(set_time(6, 59), 'w20:', 'w25:', '+60:B', 'w20:', 'w25:', f'+{frames(301)}:', 'w29:', '+30:A', 'w20:', '+30:'),
+              max_frames=frames(800))
+    t1, t2 = d['events'][-6]['emu'], d['events'][-5]['emu']
+    check('snooze (5 min): rings again', d['snoozes'] == 1 and d['alarms_fired'] == 2, f"snoozes {d['snoozes']} fired {d['alarms_fired']}")
+    check('snooze: 5 minutes later', abs((t2 - t1) / FPS - 300) < 2, f'{(t2 - t1) / FPS:.1f} s')
+    check('unanswered: stops after 5 min, "Missed alarm" shown', d['missed'] == 1 and d['stops'] == 0, f"missed {d['missed']}")
+    check('missed: A closes it', d['screen'] == SCR['CLOCK'])
+
+
+def t_countdown(c):
+    img = c.card(save=common.save_bytes(count=(0, 0, 5)))
+    # R: countdown, A: start, B held 1 s: back to the clock; it rings there; A stops it
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:R', 'w22:', '+20:A', '+10:B:70', 'w20:', 'w25:', '+60:A', 'w20:', '+20:'),
+              max_frames=frames(60))
+    t = (d['events'][-4]['emu'] - d['events'][-7]['emu']) / FPS
+    check('countdown 5 s: rings on the clock (ran in the background)', d['countdown_ends'] == 1 and d['stops'] == 1, f'after {t:.2f} s')
+    check('countdown: on time', abs(t - 5) < 0.1, f'{t:.3f} s')
+    # pause and go on, and while locked
+    img = c.card(save=common.save_bytes(count=(0, 0, 3)))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:R', 'w22:', '+20:A', '+30:A', '+120:', '+8:A', '+5:L+R:4', 'w24:', 'w25:', '+60:A', 'w24:', '+30:'),
+              max_frames=frames(60))
+    check('countdown: pause, go on, rings while locked, back to the lock', d['countdown_ends'] == 1 and d['screen'] == SCR['LOCK'], f"screen {d['screen']}")
+
+
+def t_stopwatch(c):
+    img = c.card()
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(10)}:A', '+30:'), max_frames=frames(30))
+    ms = d['stopwatch_ms']
+    want = (d['events'][-2]['emu'] - d['events'][-3]['emu']) / FPS * 1000
+    check('stopwatch: 10 s', abs(ms - want) < 40, f'{ms} ms vs {want:.0f}')
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', '+60:A', '+20:B', '+20:'), max_frames=frames(30))
+    check('stopwatch: B resets', d['stopwatch_ms'] == 0)
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:L', 'w22:', '+20:L', 'w20:', '+20:R', 'w22:', '+20:B:70', 'w20:', '+20:'),
+              max_frames=frames(30))
+    check('L / R switch the views, B held 1 s goes to the clock', d['screen'] == SCR['CLOCK'] and d['events_fired'] == len(d['events']))
+
+
+def t_lock(c):
+    img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
+    d = c.run(img, keys(set_time(8, 59), 'w20:', '+20:L+R:4', 'w24:', '+30:A', '+30:SELECT', '+30:START', '+30:B:80', '+30:L', '+30:R', '+30:'),
+              max_frames=frames(30))
+    check('lock: L + R; other keys (and START tapped) do nothing', d['screen'] == SCR['LOCK'] and d['locked'] == 1, f"screen {d['screen']}")
+    d = c.run(img, keys(set_time(8, 59), 'w20:', '+20:L+R:4', 'w24:', 'w25:', '+60:A', 'w24:', '+30:START:70', 'w20:', '+30:'), max_frames=frames(120))
+    check('lock: an alarm rings and stops; back to the lock; START held 1 s unlocks', d['alarms_fired'] == 1 and d['screen'] == SCR['CLOCK']
+          and d['locked'] == 0, f"screen {d['screen']}")
+
+
+def t_import(c, m, model='supercard'):
+    img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
+    # START: the browser at the root ("Music" folder first, then the file); A on the file imports it
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+20:'),
+              model=model, max_frames=frames(40))
+    got = common.card_read(img, '/gbatime/' + m['mp3'].name, c.work)
+    check(f'import ({model}): copied into /gbatime, the same bytes', d['imports_ok'] == 1 and got == m['mp3'].read_bytes(),
+          f"ok {d['imports_ok']} failed {d['imports_failed']} bytes {len(got or b'')}")
+    # again (the root now lists gbatime, Music, the file): "It is in gbatime already" -> Replace it
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:DOWN', '+10:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', '+20:'),
+              model=model, max_frames=frames(40))
+    check(f'import ({model}): a second time asks, Replace copies again', d['imports_ok'] == 1, f"ok {d['imports_ok']}")
+    if model != 'supercard':
+        return
+    # from a folder (A on "Music", A on "Alarms", A on the file)
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', '+20:A', '+20:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', '+20:'),
+              max_frames=frames(40))
+    check('import: from a folder', d['imports_ok'] == 1)
+
+
+def t_alarm_edit(c, m):
+    img = c.card(gbatime=[m['mp3']])
+    # a new alarm at 8:05 (New alarm: A, the editor starts at the time now), A; then hold A on it: its page
+    k = [set_time(8, 0), 'w20:', '+20:A', 'w23:', '+20:RIGHT', '+8:UP', '+8:UP', '+8:UP', '+8:UP', '+8:UP', '+8:A', 'w20:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('new alarm: saved (8:05, on, built-in sound)', sv and sv[2] == [(8 * 60 + 5, 1, '')], str(sv and sv[2]))
+    check('new alarm: selected in the list', d['sel'] == 1 and d['alarm_count'] == 1)
+    # its page: Sound -> the file (rows: Built-in alarm, Wake Up.mp3) ; Alarm: Off ; back
+    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A:70', 'w26:', '+20:DOWN', '+10:A', '+10:DOWN', '+10:A', 'w27:', '+20:DOWN', '+10:A', 'w26:',
+         '+20:B', 'w20:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('alarm page: off and the MP3 picked, saved', sv and sv[2] == [(8 * 60 + 5, 0, m['mp3'].name)], str(sv and sv[2]))
+    # A on it: on again (a tap); then delete it
+    k = [set_time(8, 0), 'w20:', '+20:DOWN', '+10:A', '+30:', '+10:A:70', 'w26:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:UP',
+         '+10:A', 'w20:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    newest = newest_save(img, c.work)
+    check('A on an alarm: on / off; Delete alarm removes it', newest[2] == [] and d['alarm_count'] == 0 and d['saves_ok'] == 2,
+          f'{newest[2]} saves {d["saves_ok"]}')
+    # ten at most
+    img = c.card(save=common.save_bytes(alarms=[(i * 60, 0, '') for i in range(10)]))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:A', '+60:'), max_frames=frames(20))
+    check('ten alarms at most ("New alarm" does nothing)', d['screen'] == SCR['CLOCK'] and d['alarm_count'] == 10)
+
+
+def t_settings(c):
+    img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
+    # SELECT: Settings; Time format -> 6:56 pm; Snooze -> 5 min; back
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', 'w6:', '+20:DOWN', '+10:A', 'w7:',
+         '+20:UP', '+10:A', 'w6:', '+20:B', 'w20:', '+30:']
+    d = c.run(img, keys(*k), max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('settings: time format 12 h and snooze 5 min saved', sv and sv[1]['time_format'] == 1 and sv[1]['snooze'] == 0, str(sv and sv[1]))
+    # Set time from Settings: 8:00 -> 9:30 (12 h editor: hours, minutes, am / pm)
+    k = ['w23:', '+20:A', 'w20:', '+20:SELECT', 'w6:', '+20:A', 'w23:', '+20:UP', '+8:RIGHT'] + ['+8:UP'] * 30 + ['+8:A', 'w6:', '+20:B', 'w20:', '+30:']
+    d = c.run(img, ';'.join(k), max_frames=frames(40))
+    check('settings: Set time (12 h editor)', d['clock_sets'] == 2 and abs(d['tod_ms'] - (13 * 3600 + 30 * 60) * 1000) < 5000, f"{d['tod_ms']}")
+
+
+def t_no_drift_in_menus(c):
+    """The clock does not lose time while the card is read (an import) and in menus."""
+    big = c.work / 'big.mp3'
+    if not big.exists():
+        ffmpeg('-f', 'lavfi', '-i', 'anoisesrc=d=300:c=pink:r=44100:a=0.3', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '320k', str(big))
+    img = c.card(root=[big])
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+30:'), max_frames=frames(400))
+    t = d['tod_ms'] - 8 * 3600 * 1000
+    want = (d['emu_frames'] - d['events'][set_time(8, 0).__len__() - 1]['emu']) * 280896 / 16777216 * 1000
+    check('import of 12 MB: copied; the clock keeps time meanwhile', d['imports_ok'] == 1 and abs(t - want) < 60,
+          f"copy {d['copy_bytes']} bytes, clock {t} vs {want:.0f} ms")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--work')
+    ap.add_argument('--models', default='all')
+    ap.add_argument('--only')
+    a = ap.parse_args()
+    work = Path(a.work or tempfile.mkdtemp(prefix='gbt-'))
+    work.mkdir(parents=True, exist_ok=True)
+    models = list(common.MODELS) if a.models == 'all' else a.models.split(',')
+    c = Ctx(work, models)
+    m = media(work)
+    tests = [('boot', lambda: t_boot_clock(c)), ('correction', lambda: t_correction(c)), ('default', lambda: t_alarm_default(c)),
+             ('mp3', lambda: [t_alarm_file(c, m, 'mp3', x) for x in models]),
+             ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
+             ('hard', lambda: [t_alarm_hard(c, x) for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)),
+             ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
+             ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
+    for name, f in tests:
+        if a.only and name not in a.only.split(','):
+            continue
+        try:
+            f()
+        except Exception as e:   # a run that broke is a failure, the others go on
+            check(f'{name}: ran', False, repr(e)[:300])
+    print(f'\n{len(RESULTS) - len(FAILS)} of {len(RESULTS)} checks passed')
+    sys.exit(1 if FAILS else 0)
+
+
+if __name__ == '__main__':
+    main()
