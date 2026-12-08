@@ -76,12 +76,16 @@ void scr_dirty(int y0, int y1) {
 }
 
 void scr_mode(void) {
-  uint16_t d = R16(REG_DISPCNT);
-  if ((d & 7) != 4) {                                     /* (the first time: both pages to copy, the palette) */
-    for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];
-    pal_new = 0;
-  }
-  R16(REG_DISPCNT) = (uint16_t)(0x0404 | (d & 0x10));     /* mode 4, BG2, the page shown */
+  /* Only once, into the mode: afterwards only the VBlank interrupt changes
+   * the register (a read and write here with that interrupt in between put
+   * the earlier page back: the screen before showed again for a moment). */
+  if ((R16(REG_DISPCNT) & 0x0f07) == 0x0404) return;
+  uint16_t ime = R16(REG_IME);
+  R16(REG_IME) = 0;
+  for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];  /* (both pages are copied: all rows start changed) */
+  pal_new = 0;
+  R16(REG_DISPCNT) = (uint16_t)(0x0404 | (R16(REG_DISPCNT) & 0x10));   /* mode 4, BG2, the page shown */
+  R16(REG_IME) = ime;
 }
 
 void scr_present(void) {

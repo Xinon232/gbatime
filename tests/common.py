@@ -126,10 +126,10 @@ def fnv(b, h=2166136261):
 
 
 # ---- the save (app/src/save.h) ----
-def save_bytes(generation=1, time_format=0, snooze=1, correction=0, count=(0, 5, 0), alarms=(), countdown_sound='', lock_style=0, boost=0):
+def save_bytes(generation=1, time_format=0, snooze=1, correction=0, count=(0, 5, 0), alarms=(), countdown_sound='', lock_style=0, boost=0, info_size=0):
     """alarms: [(minute, on, sound)]"""
     b = bytearray(b'GBTSAVE1') + struct.pack('<I', generation)
-    st = bytes([time_format, snooze, correction & 255, *count, lock_style, boost]) + bytes(56)
+    st = bytes([time_format, snooze, correction & 255, *count, lock_style, boost, info_size]) + bytes(55)
     b += st
     for i in range(10):
         if i < len(alarms):
@@ -149,7 +149,7 @@ def read_save(data):
         return None
     gen = struct.unpack_from('<I', data, 8)[0]
     s = data[12:76]
-    st = dict(time_format=s[0], snooze=s[1], correction=struct.unpack('b', s[2:3])[0], count=tuple(s[3:6]), lock_style=s[6], boost=s[7])
+    st = dict(time_format=s[0], snooze=s[1], correction=struct.unpack('b', s[2:3])[0], count=tuple(s[3:6]), lock_style=s[6], boost=s[7], info_size=s[8])
     al = []
     for i in range(10):
         o = 76 + i * 128

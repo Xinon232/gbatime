@@ -75,7 +75,7 @@ def main():
                     '+10:DOWN', '+10:A', 'w7:', S, '+10:B', 'w6:', '+10:UP', '+10:A', 'w23:', S, '+10:B', 'w6:', '+10:B', 'w20:', '+20:'),
           ['01-set-time', '02-clock', '03-alarm', '04-sound', '05-settings', '06-time-format', '07-set-time-again'])
     shots(c, img, k(t.set_time(6, 12), 'w20:', '+20:SELECT', 'w6:', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN',
-                    '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S), ['08-about', '09-controls'], max_s=60)
+                    '+10:DOWN', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S), ['08-about', '09-controls'], max_s=60)
     # stopwatch, countdown, lock, ring, missed (the 6:30 alarm)
     img = c.card(gbatime=[m['mp3']], save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
     shots(c, img, k(t.set_time(6, 29), 'w20:', '+20:L', 'w21:', '+20:A', '+200:SHOT', '+10:R', 'w20:', '+20:R', 'w22:', S, '+10:A',
