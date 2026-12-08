@@ -32,6 +32,9 @@ extern const uint8_t font_rows[3];
  * the small font has no such letter (non-Latin). */
 unsigned font_glyph(unsigned f, uint32_t c, uint16_t *cols);
 unsigned font_advance(unsigned f, uint32_t c);   /* (the same advance, without the columns) */
+/* A line in font f: its width, and drawn (text pixels only, clipped at the right edge). */
+unsigned line_width(unsigned f, const char *s);
+void font_draw(unsigned f, int x, int y, const char *s, uint16_t fg);
 /* Case- and accent-insensitive comparison (GBAVocab's folding). */
 int fold_compare(const char *a, const char *b);
 #endif

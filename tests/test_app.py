@@ -403,6 +403,38 @@ def t_long_names(c, m):
           f'rows with text at the switch: {bad}')
 
 
+def t_info_size(c):
+    """Settings: Timer text size (7th row) -> Big, saved; the countdown line on
+    the clock in each size: taller text from Small to Medium to Big, all in the
+    16 px header (nothing drawn on rows 16-19)."""
+    img = c.card(save=common.save_bytes())
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN', '+8:DOWN',
+                        '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+10:A', 'w6:', '+20:B', 'w20:', '+20:'), max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    got = sv[1]['info_size'] if sv else None
+    check('settings: Timer text size Big, saved', got == 2, f'saved {got}')
+    from PIL import Image
+    heights = []
+    for size in range(3):
+        d = c.work / f'shots-info{size}'
+        for f in d.glob('*.ppm') if d.exists() else []:
+            f.unlink()
+        im2 = c.card(save=common.save_bytes(info_size=size))
+        c.run(im2, keys(set_time(8, 0), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+30:SHOT', '+20:'), max_frames=frames(30), shots=d)
+        shot = sorted(d.glob('ui-*.ppm'))
+        if not shot:
+            heights.append(None)
+            continue
+        im = Image.open(shot[-1]).convert('RGB')
+        bg = im.getpixel((0, 0))
+        xs = range(150, 240) if size == 0 else range(240)        # (Small: the right part; the title is beside it)
+        rows = [y for y in range(0, 20) if 0 < sum(im.getpixel((x, y)) != bg for x in xs) < 80]   # (not the header's line)
+        heights.append((min(rows), max(rows)) if rows else None)
+    ok = all(heights) and all(h[1] <= 15 for h in heights) and \
+        heights[0][1] - heights[0][0] < heights[1][1] - heights[1][0] < heights[2][1] - heights[2][0]
+    check('clock: countdown line Small < Medium < Big, inside the header', ok, f'text rows {heights}')
+
+
 def t_import(c, m, model='supercard'):
     img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
     # START: the browser at the root ("Music" folder first, then the file); A on the file imports it
@@ -493,7 +525,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:

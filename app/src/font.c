@@ -358,3 +358,20 @@ int fold_compare(const char *a, const char *b) {
     if (!p) return strcmp(a, b);
   }
 }
+
+unsigned line_width(unsigned f, const char *s) {
+  unsigned w = 0;
+  while (*s) w += font_advance(f, utf8_next(&s));
+  return w;
+}
+
+void font_draw(unsigned f, int x, int y, const char *s, uint16_t fg) {
+  static uint16_t gc[96];
+  if (x < 0 || y < 0 || y > 160 - (int)font_rows[f]) return;
+  while (*s && x < 240) {
+    unsigned n = font_glyph(f, utf8_next(&s), gc);
+    if (x + (int)n > 240) n = (unsigned)(240 - x);
+    if (n) blit_cols(x, y, gc, n, fg, 0, 0, font_rows[f]);
+    x += (int)n;
+  }
+}

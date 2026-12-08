@@ -26,7 +26,8 @@ struct settings {
   uint8_t count_h, count_m, count_s;   /* the countdown's last duration (default 5 min) */
   uint8_t lock_style;        /* LOCK_* (main.c), default 0: Light */
   uint8_t boost;             /* volume boost: 0 not set (+6 dB), else 1 + index into boost_gains (Off, +3, +6, +9 dB) */
-  uint8_t reserved[56];
+  uint8_t info_size;         /* the countdown / stopwatch line on the clock: 0 Small (in the header), 1 Medium, 2 Big */
+  uint8_t reserved[55];
 };
 
 struct alarm {

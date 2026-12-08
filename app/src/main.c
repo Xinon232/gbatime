@@ -37,7 +37,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.6"
+#define VERSION "4.7"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -693,7 +693,8 @@ static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark",
                                                     "Drifting", "Info panel", "Night", "Sunrise"};
 
 /* ---- settings ---- */
-enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_VOLUME, SET_CDSOUND, SET_LOCK, SET_CORR, SET_ABOUT, SET_COUNT };
+enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_VOLUME, SET_CDSOUND, SET_LOCK, SET_INFO, SET_CORR, SET_ABOUT, SET_COUNT };
+static const char *const info_names[3] = {"Small", "Medium", "Big"};
 /* Volume boost: 1 + level in the save (0: not set, +6 dB) */
 static unsigned boost_level(void) { return save.set.boost >= 1 && save.set.boost <= 4 ? save.set.boost - 1u : 2u; }
 static const char *const boost_names[4] = {"Off", "+3 dB", "+6 dB", "+9 dB"};
@@ -707,6 +708,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   case SET_VOLUME: t = fmt_s(t, "Volume boost: "); fmt_s(t, boost_names[boost_level()]); break;
   case SET_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
   case SET_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
+  case SET_INFO: t = fmt_s(t, "Timer text size: "); fmt_s(t, info_names[save.set.info_size < 3 ? save.set.info_size : 0]); break;
   case SET_CORR: {
     int c = save.set.correction;
     t = fmt_s(t, "Clock correction: ");
@@ -778,6 +780,11 @@ static void settings_screen(void) {
     case SET_LOCK: {
       int c = ui_choose("Lock screen", lock_names, LOCK_STYLES, save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0, SCR_CHOICE);
       if (c >= 0 && (unsigned)c != save.set.lock_style) { save.set.lock_style = (uint8_t)c; save_now(); }
+      break;
+    }
+    case SET_INFO: {
+      int c = ui_choose("Timer text size", info_names, 3, save.set.info_size < 3 ? save.set.info_size : 0, SCR_CHOICE);
+      if (c >= 0 && (unsigned)c != save.set.info_size) { save.set.info_size = (uint8_t)c; save_now(); }
       break;
     }
     case SET_CORR: {
@@ -896,7 +903,13 @@ static void draw_header(void) {
   if (view == VIEW_CLOCK) {
     if (cd_state != CD_IDLE) { char *o = fmt_s(r, cd_state == CD_RUN ? "Countdown " : "Paused "); fmt_hms(o, (cd_left_ms() + 999) / 1000); }
     else if (sw_run) { char *o = fmt_s(r, "Stopwatch "); fmt_hms(o, sw_ms() / 1000); }
-    ui_header("gbatime", r);
+    unsigned f = save.set.info_size;
+    if (r[0] && (f == FONT_MEDIUM || f == FONT_BIG)) {   /* Medium / Big: the line in place of the title */
+      ui_header("", "");
+      font_draw(f, (240 - (int)line_width(f, r)) / 2, f == FONT_BIG ? 0 : 2, r, C_BLACK);
+    } else {
+      ui_header("gbatime", r);
+    }
   } else {
     ui_header(view_names[view], 0);
   }
