@@ -1,4 +1,4 @@
-# gbatime 4.8
+# gbatime 4.9
 
 ## Instruction manual
 
@@ -191,7 +191,7 @@ original file stays where it was.
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
 | Countdown sound | the sound when the countdown ends |
 | Lock screen | the design of the locked screen (see *Lock*) |
-| Timer text size | how big a running countdown or stopwatch shows: Small (the default), Medium or Big, the same three sizes as gbavideo's subtitles. On the clock it is at the top (Small beside the title, Medium and Big in place of it); on every lock screen it is the line under the time |
+| Timer text size | how big the next alarm and a running countdown or stopwatch show: Small (the default), Medium or Big, the same three sizes as gbavideo's subtitles. On the clock the countdown or stopwatch is at the top (Small beside the title, Medium and Big in place of it) and the next alarm under the time; on every lock screen both are the lines under the time. A line too long for its size is shown a size smaller |
 | Clock correction | -60 to +60 seconds a day (default 0) |
 | About | version, controls, credits |
 
@@ -207,7 +207,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 4.8 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 4.9 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
