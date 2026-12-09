@@ -433,6 +433,24 @@ def t_info_size(c):
     ok = all(heights) and all(h[1] <= 15 for h in heights) and \
         heights[0][1] - heights[0][0] < heights[1][1] - heights[1][0] < heights[2][1] - heights[2][0]
     check('clock: countdown line Small < Medium < Big, inside the header', ok, f'text rows {heights}')
+    lk = []
+    for size in range(3):                         # locked (Clock light): the countdown line under the next alarm
+        d = c.work / f'shots-lockinfo{size}'
+        for f in d.glob('*.ppm') if d.exists() else []:
+            f.unlink()
+        im2 = c.card(save=common.save_bytes(info_size=size))
+        c.run(im2, keys(set_time(8, 0), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+20:L+R:4', 'w24:', '+60:SHOT', '+20:'),
+              max_frames=frames(30), shots=d)
+        shot = sorted(d.glob('ui-*.ppm'))
+        if not shot:
+            lk.append(None)
+            continue
+        im = Image.open(shot[-1]).convert('RGB')
+        bg = im.getpixel((0, 0))
+        rows = [y for y in range(104, 136) if any(im.getpixel((x, y)) != bg for x in range(240))]
+        lk.append((min(rows), max(rows)) if rows else None)
+    ok = all(lk) and lk[0][1] - lk[0][0] < lk[1][1] - lk[1][0] < lk[2][1] - lk[2][0]
+    check('lock screen: countdown line Small < Medium < Big', ok, f'text rows {lk}')
 
 
 def t_import(c, m, model='supercard'):
