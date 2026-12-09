@@ -37,7 +37,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.8"
+#define VERSION "4.9"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -898,6 +898,25 @@ static void draw_list(void) {
   STATS->count = n + 1;
 }
 
+/* The next alarm and the countdown / stopwatch lines in the size from
+ * Settings (Timer text size), a size smaller where a line would not fit. */
+static int timer_shown(void) { return cd_state != CD_IDLE || sw_run; }
+static unsigned info_font(void) { return save.set.info_size <= FONT_BIG ? save.set.info_size : FONT_SMALL; }
+static unsigned info_fit(const char *s, int w) {
+  unsigned f = info_font();
+  while (f > FONT_SMALL && (int)line_width(f, s) > w) f--;
+  return f;
+}
+static int info_y(int y_small) {               /* (the line's top for the same middle as the small font's) */
+  unsigned f = info_font();
+  return f == FONT_BIG ? y_small - 4 : f == FONT_MEDIUM ? y_small - 2 : y_small;
+}
+static void info_center(int y, const char *s, uint16_t c) {
+  unsigned f = info_fit(s, 236);
+  font_draw(f, (240 - (int)line_width(f, s)) / 2, y, s, c);
+}
+static uint16_t info_color(uint16_t dim, uint16_t fg) { return info_font() == FONT_SMALL ? dim : fg; }
+
 static void draw_header(void) {
   char r[32] = "";
   if (view == VIEW_CLOCK) {
@@ -932,8 +951,8 @@ static void draw_clock(int force) {
     if (save.set.time_format == FMT_12H) txt_draw(x + w + 5, 44, 0, 240, pm ? "pm" : "am", 0, C_GREY);
     char t[64];
     next_text(t);
-    ui_fill(0, 64, 240, 15, C_WHITE);
-    center_small(67, t, C_GREY);
+    ui_fill(0, 63, 240, 16, C_WHITE);
+    info_center(info_y(67), t, info_color(C_GREY, C_BLACK));
     ui_fill(0, LIST_Y - 1, 240, 1, C_GREY);
     shown_min = tod / 60000u;
   }
@@ -1071,13 +1090,7 @@ static void lock_lines(char *next, char *cd) {
     fmt_hms(o, sw_ms() / 1000);
   }
 }
-static int timer_shown(void) { return cd_state != CD_IDLE || sw_run; }
-/* The countdown / stopwatch text in the size from Settings (Timer text size). */
-static unsigned info_font(void) { return save.set.info_size <= FONT_BIG ? save.set.info_size : FONT_SMALL; }
-static void info_center(int y, const char *s, uint16_t c) {
-  unsigned f = info_font();
-  font_draw(f, (240 - (int)line_width(f, s)) / 2, y, s, c);
-}
+
 
 /* Dark, Night, Light, Sunrise, Drifting: the time and two lines, at an offset. */
 static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
@@ -1090,8 +1103,10 @@ static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   ui_fill(0, 0, 240, hint ? 140 : 160, k->bg);
   digits_draw(&digits_big, x, 36 + dy, c, k->fg, k->bg);
   if (save.set.time_format == FMT_12H) small_draw(x + w + 4, 68 + dy, pm ? "pm" : "am", k->dim);
-  small_draw((240 - (int)small_width(t)) / 2 + dx, 96 + dy, t, k->dim);
-  if (u[0]) { unsigned f = info_font(); font_draw(f, (240 - (int)line_width(f, u)) / 2 + dx, 109 + dy, u, f == FONT_SMALL ? k->dim : k->fg); }
+  int gap = info_font() == FONT_BIG ? 17 : info_font() == FONT_MEDIUM ? 14 : 13;
+  unsigned f = info_fit(t, 236);
+  font_draw(f, (240 - (int)line_width(f, t)) / 2 + dx, 96 + dy, t, info_color(k->dim, k->fg));
+  if (u[0]) { f = info_fit(u, 236); font_draw(f, (240 - (int)line_width(f, u)) / 2 + dx, 96 + gap + dy, u, info_color(k->dim, k->fg)); }
 }
 
 /* Drifting: a new place every minute, so no pixel shows the same all night. */
@@ -1127,7 +1142,7 @@ static void lock_big(const struct lock_look *k, int full) {
   if (snooze_at >= 0) { small_draw(x, 52, "Snoozed", k->dim); fmt_hm(t, (unsigned)(snooze_at / 60000 % 1440)); }
   else if (next_alarm(&m)) { small_draw(x, 52, "Alarm", k->dim); fmt_hm(t, m); }
   else t[0] = 0;
-  if (t[0]) txt_draw(x, 62, x, 240, t, 0, k->fg);
+  if (t[0]) font_draw(info_font(), x, 63, t, k->fg);
   if (u[0]) {
     small_draw(x, 92, cd_state != CD_IDLE ? "Countdown" : "Stopwatch", k->dim);
     fmt_hms(u, cd_state != CD_IDLE ? (cd_left_ms() + 999) / 1000 : sw_ms() / 1000);
@@ -1160,8 +1175,8 @@ static void lock_analog(const struct lock_look *k, int full) {
   char t[64], u[64];
   if (!full) {                                     /* (the countdown's second) */
     lock_lines(t, u);
-    ui_fill(0, 134, 240, 16, k->bg);
-    info_center(info_font() == FONT_BIG ? 134 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_font() == FONT_SMALL ? k->dim : k->fg);
+    ui_fill(0, 133, 240, 17, k->bg);
+    info_center(info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_color(k->dim, k->fg));
     return;
   }
   ui_fill(0, 0, 240, 160, k->bg);
@@ -1175,8 +1190,8 @@ static void lock_analog(const struct lock_look *k, int full) {
   hand(AN_X, AN_Y, now % 60, 52, 1, k->fg);
   dot(AN_X, AN_Y, 3, k->fg);
   lock_lines(t, u);
-  center_small(124, t, k->dim);
-  info_center(info_font() == FONT_BIG ? 134 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_font() == FONT_SMALL ? k->dim : k->fg);
+  info_center(info_font() == FONT_BIG ? 118 : info_font() == FONT_MEDIUM ? 121 : 124, t, info_color(k->dim, k->fg));
+  info_center(info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_color(k->dim, k->fg));
   center_small(150, LOCK_HINT, k->dim);
 }
 
@@ -1198,7 +1213,7 @@ static void lock_info(const struct lock_look *k) {
   txt_draw(x + w + 6, 30, 0, 240, t, 0, k->fg);
   if (save.set.time_format == FMT_12H) small_draw(x + w + 6, 14, pm ? "pm" : "am", k->dim);
   lock_lines(t, u);
-  txt_draw(12, 56, 0, 240, t, 0, k->fg);
+  font_draw(info_fit(t, 228), 12, info_font() == FONT_BIG ? 56 : info_font() == FONT_MEDIUM ? 58 : 61, t, k->fg);
   int64_t left = next_ring_ms();
   if (snooze_at >= 0) bar(74, (uint32_t)(snooze_minutes[save.set.snooze] * 60000 - (left > 0 ? left : 0)), snooze_minutes[save.set.snooze] * 60000u, k, C_ORANGE);
   else if (left >= 0) bar(74, (uint32_t)(86400000 - left), 86400000u, k, C_ORANGE);
