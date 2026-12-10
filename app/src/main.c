@@ -37,7 +37,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "4.9"
+#define VERSION "5.0"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -1180,15 +1180,18 @@ static void lock_analog(const struct lock_look *k, int full) {
     return;
   }
   ui_fill(0, 0, 240, 160, k->bg);
+  /* 5.0: a smaller face for the Medium and Big text, so its lines stay below it */
+  int ay = info_font() == FONT_BIG ? 56 : info_font() == FONT_MEDIUM ? 59 : AN_Y;
+  int ar = info_font() == FONT_BIG ? 48 : info_font() == FONT_MEDIUM ? 52 : AN_R;
   for (unsigned i = 0; i < 60; i++) {
-    int x = AN_X + isin(i) * AN_R / 1024, y = AN_Y - isin(i + 15) * AN_R / 1024;
+    int x = AN_X + isin(i) * ar / 1024, y = ay - isin(i + 15) * ar / 1024;
     dot(x, y, i % 5 ? 0 : (i % 15 ? 1 : 2), i % 5 ? k->dim : k->fg);
   }
   if (snooze_at >= 0) m = (unsigned)(snooze_at / 60000 % 1440);
-  if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, AN_Y, (m % 720) / 12, 30, 1, C_ORANGE);
-  hand(AN_X, AN_Y, (now % 720) / 12, 34, 2, k->fg);
-  hand(AN_X, AN_Y, now % 60, 52, 1, k->fg);
-  dot(AN_X, AN_Y, 3, k->fg);
+  if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, ay, (m % 720) / 12, 30 * ar / AN_R, 1, C_ORANGE);
+  hand(AN_X, ay, (now % 720) / 12, 34 * ar / AN_R, 2, k->fg);
+  hand(AN_X, ay, now % 60, 52 * ar / AN_R, 1, k->fg);
+  dot(AN_X, ay, 3, k->fg);
   lock_lines(t, u);
   info_center(info_font() == FONT_BIG ? 118 : info_font() == FONT_MEDIUM ? 121 : 124, t, info_color(k->dim, k->fg));
   info_center(info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_color(k->dim, k->fg));
