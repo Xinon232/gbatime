@@ -1,4 +1,4 @@
-# gbatime 4.9
+# gbatime 5.0
 
 ## Instruction manual
 
@@ -207,7 +207,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 4.9 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 5.0 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
