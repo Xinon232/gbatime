@@ -46,8 +46,9 @@ void ui_header(const char *title, const char *right);
 void ui_message(const char *title, const char *lines);   /* a screen of text lines */
 /* A choice list (title, options, current one checked): the new choice, or -1 (B). */
 int ui_choose(const char *title, const char *const *opts, unsigned n, unsigned cur, unsigned screen);
-/* Pages of 9 lines each ('#' starts a grey subheading); Left / Right turn, B ends. */
-void ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned pages, unsigned screen);
+/* Pages of 9 lines each ('#' starts a grey subheading); Left / Right turn, B ends
+ * (0); A on the last page ends too (1). */
+int ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned pages, unsigned screen);
 /* Called every refresh by the list and page loops: returns 1 when it took
  * the screen (an alarm rang), then the list draws itself again. */
 extern int (*ui_tick)(void);

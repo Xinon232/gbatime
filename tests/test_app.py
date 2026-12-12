@@ -84,8 +84,9 @@ class Ctx:
             img.unlink()
         return common.make_card(img, self.work, **kw)
 
-    def run(self, img, keys, model='supercard', max_frames=60000, sound_log=None, shots=None, burst=0):
+    def run(self, img, keys, model='supercard', max_frames=60000, sound_log=None, shots=None, burst=0, extra_env=None):
         env = {'BURST': str(burst)} if burst else {}
+        env.update(extra_env or {})
         if sound_log:
             env['SOUND_LOG'] = str(sound_log)
         return common.run_app(self.runners, model, self.rom, img, keys, extra_env=env, max_frames=max_frames, shots=shots)
@@ -141,6 +142,38 @@ def t_boot_clock(c):
     sv = newest_save(img, c.work)
     check('boot: nothing saved without a change', sv is None)
 
+
+def t_rtc(c):
+    """5.1 Secret Settings > Real-time clock (default Off): Off never reads it;
+    On takes the time from the cart's clock at start (no time editor); On
+    without a clock says so and asks for the time; the toggle is saved."""
+    import calendar
+    epoch = calendar.timegm((2026, 12, 12, 7, 15, 30, 0, 0, 0))
+    env = {'RTC': str(epoch), 'TZ': 'UTC'}
+    d = c.run(c.card(), keys(set_time(6, 59), 'w20:', '+60:'), model='everdrive', extra_env=env, max_frames=frames(30))
+    check('rtc: Off by default: the clock is not read, the time editor comes first', d['rtc_reads'] == 0 and d['clock_sets'] == 1
+          and d['screen'] == SCR['CLOCK'], f"reads {d['rtc_reads']}, screen {d['screen']}")
+    d = c.run(c.card(save=common.save_bytes(rtc=1)), keys('w20:', '+120:'), model='everdrive', extra_env=env, max_frames=frames(30))
+    t = d['tod_ms'] - (7 * 3600 + 15 * 60 + 30) * 1000
+    check('rtc: On: the time from the cart\'s clock at start, no time editor', d['rtc_state'] == 1 and d['screen'] == SCR['CLOCK']
+          and 0 <= t < 15000, f"state {d['rtc_state']}, screen {d['screen']}, time {d['tod_ms']} ms ({t} ms after 07:15:30)")
+    for model in ('everdrive', 'omega', 'supercard'):       # (no RTC in the emulator; the SuperCard's port is never touched)
+        d = c.run(c.card(save=common.save_bytes(rtc=1)), keys(f'w{SCR["MESSAGE"]}:', '+60:A', 'w23:', '+20:A', 'w20:', '+20:'),
+                  model=model, max_frames=frames(30))
+        check(f'rtc: On without a clock ({model}): a message, then the time editor', d['rtc_state'] == 2 and d['clock_sets'] == 1
+              and d['screen'] == SCR['CLOCK'] and d['rtc_writes'] == 0, f"state {d['rtc_state']}, sets {d['clock_sets']}, screen {d['screen']}")
+    # On with a clock: Set time in Settings writes it to the clock
+    d = c.run(c.card(save=common.save_bytes(rtc=1)), keys('w20:', '+20:SELECT', 'w6:', '+20:A', 'w23:', '+20:UP', '+8:A', 'w6:', '+20:'),
+              model='everdrive', extra_env=env, max_frames=frames(30))
+    check('rtc: On: Set time writes the new time to the cart\'s clock (2026-12-12 Sat 08:15:00, BCD)', d['rtc_writes'] == 1
+          and d['clock_sets'] == 2 and d['rtc_bytes'] == '26 12 12 06 08 15 00', f"writes {d['rtc_writes']}, sets {d['clock_sets']}, bytes {d['rtc_bytes']}")
+    # Settings > About (last row) > page 5 > A: Secret Settings; A: On (the clock is read), A on the message, B
+    img = c.card()
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:', *['+8:DOWN'] * 8, '+10:A', 'w8:', '+10:RIGHT', '+8:RIGHT', '+8:RIGHT',
+                        '+8:RIGHT', '+10:A', f'w{SCR["SECRET"]}:', '+20:A', f'w{SCR["MESSAGE"]}:', '+30:A', f'w{SCR["SECRET"]}:', '+20:'), model='everdrive', extra_env=env, max_frames=frames(40))
+    sv = newest_save(img, c.work)
+    check('rtc: Secret Settings (A on the last About page): Real-time clock On, saved, read at once',
+          sv and sv[1]['rtc'] == 1 and d['rtc_state'] == 1 and d['screen'] == SCR['SECRET'], f"saved {sv and sv[1].get('rtc')}, state {d['rtc_state']}, screen {d['screen']}")
 
 def t_correction(c):
     img = c.card(save=common.save_bytes(correction=60))
@@ -538,7 +571,7 @@ def main():
     models = list(common.MODELS) if a.models == 'all' else a.models.split(',')
     c = Ctx(work, models)
     m = media(work)
-    tests = [('boot', lambda: t_boot_clock(c)), ('correction', lambda: t_correction(c)), ('default', lambda: t_alarm_default(c)),
+    tests = [('boot', lambda: t_boot_clock(c)), ('rtc', lambda: t_rtc(c)), ('correction', lambda: t_correction(c)), ('default', lambda: t_alarm_default(c)),
              ('mp3', lambda: [t_alarm_file(c, m, 'mp3', x) for x in models]),
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),

@@ -24,6 +24,7 @@
 #include "browse.h"
 #include "cart_io.h"
 #include "clock.h"
+#include "rtc.h"
 #include "digits.h"
 #include "exfat_repair.h"
 #include "ezfo_driver.h"
@@ -37,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "5.0"
+#define VERSION "5.1"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -420,11 +421,47 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
   }
 }
 
+/* ---- 5.1: the cart's real-time clock (Secret Settings; Off by default) ---- */
+/* Reads it and sets the clock from it: RTC_OK, RTC_NONE or RTC_NOT_SET. */
+/* The SuperCard has no clock, and keeps its RAM copy of the ROM writable: the
+ * clock's port (0x080000C4..C9) would be written into the app itself. */
+static int rtc_allowed(void) { return cart_kind != CART_SUPERCARD; }
+static int rtc_sync(void) {
+  struct rtc_time t;
+  int r = rtc_allowed() ? rtc_read(&t) : RTC_NONE;
+  volatile struct gbv_stats *s = STATS;
+  s->rtc_reads++;
+  s->rtc_state = r == RTC_OK ? 1u : r == RTC_NOT_SET ? 3u : 2u;
+  if (r != RTC_OK) return r;
+  clock_set(((uint32_t)t.hour * 3600u + t.minute * 60u + t.second) * 1000u);
+  clock_was_set();
+  return RTC_OK;
+}
+/* The time just set goes to the cart's clock too (its date stays; a clock
+ * that has none takes 1 January 2026). */
+static void rtc_store(void) {
+  struct rtc_time t;
+  if (!rtc_allowed()) return;
+  int r = rtc_read(&t);
+  if (r == RTC_NONE) return;                        /* (nothing answers: nothing to write to) */
+  if (r != RTC_OK) t = (struct rtc_time){2026, 1, 1, 0, 0, 0};
+  uint32_t tod = clock_tod_ms() / 1000u;
+  t.hour = (uint8_t)(tod / 3600u);
+  t.minute = (uint8_t)(tod / 60u % 60u);
+  t.second = (uint8_t)(tod % 60u);
+  if (!rtc_write(&t)) STATS->rtc_writes++;
+}
+static const char *rtc_problem(int r) {
+  return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet the time: it is stored\nin the clock." :
+                            "This cart has no real-time\nclock that answers. Turn it\nOff in Secret Settings, or\ncheck the cart's own RTC\nsetting.";
+}
+
 static void set_time(int first) {
   unsigned m = clock_is_set ? now_minute() : 12 * 60;
   if (!time_edit(first ? "Set the time" : "Set time", first ? "What time is it?" : 0, &m, SCR_SETTIME, first)) return;
   clock_set(m * 60000u);
   clock_was_set();
+  if (save.set.rtc) rtc_store();
 }
 
 /* ---- the sound picker ---- */
@@ -722,8 +759,8 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   }
 }
 
-static const char *const about_titles[4] = {"About", "Controls", "Controls", "Sounds and the card"};
-static const char *const about_lines[4][9] = {
+static const char *const about_titles[5] = {"About", "Controls", "Controls", "Sounds and the card", "Secret Settings"};
+static const char *const about_lines[5][9] = {
     {"gbatime " VERSION, "An alarm clock for the GBA.", "Halim Jarrar, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#Built-in sounds: CC0 (manual).",
      "#MP3: Helix (RealNetworks RPSL).", "#SD card: gbaSD and FatFs.", "#Fonts: SuperFW, 5x7.", "#Keep the GBA switched on."},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: import, SELECT: settings", "L / R: stopwatch, countdown",
@@ -732,7 +769,32 @@ static const char *const about_lines[4][9] = {
      "A: start / pause, B: reset", ""},
     {"#Sounds", "Put .mp3 or .gac files on the", "card. START on the clock copies", "one into the folder gbatime.",
      "#The time", "The GBA forgets the time when it", "is switched off: set it at start.", "A fast or slow GBA: Clock", "correction in Settings."},
+    {"Press A to open", "Secret Settings.", "#Real-time clock", "For carts with a clock (not", "all flashcarts have one): the", "time is read at start.", "", "", ""},
 };
+
+/* Secret Settings (A on the last About page): Real-time clock Off / On. */
+static void secret_row(const struct list *l, unsigned i, struct row *o) {
+  (void)l; (void)i;
+  fmt_s(o->text, save.set.rtc ? "Real-time clock: On" : "Real-time clock: Off");
+}
+static void secret_screen(void) {
+  struct list l = {.title = "Secret Settings", .count = 1, .exits = KEY_A | KEY_B | KEY_SELECT, .screen = SCR_SECRET, .row = secret_row};
+  for (;;) {
+    ui_begin();
+    if (list_run(&l) != KEY_A) return;
+    save.set.rtc ^= 1;
+    save_now();
+    if (save.set.rtc) {                               /* the clock now: found, or why not */
+      int r = rtc_sync();
+      if (r == RTC_OK) {
+        static char t[80];
+        char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
+        fmt_hm(o, now_minute());
+        wait_ok("Real-time clock", t);
+      } else wait_ok("Real-time clock", rtc_problem(r));
+    }
+  }
+}
 
 static void settings_screen(void) {
   struct list l = {.title = "Settings", .count = SET_COUNT, .exits = KEY_A | KEY_B | KEY_SELECT | KEY_LEFT | KEY_RIGHT,
@@ -807,7 +869,7 @@ static void settings_screen(void) {
       }
       break;
     }
-    default: ui_pages(about_titles, about_lines, 4, SCR_ABOUT); break;
+    default: if (ui_pages(about_titles, about_lines, 5, SCR_ABOUT)) secret_screen(); break;
     }
   }
 }
@@ -1471,7 +1533,10 @@ int main(void) {
   ui_tick = app_tick;
   ui_idle = sound_idle;
   s->state = ST_PICKER;
-  set_time(1);
+  if (save.set.rtc) {                               /* 5.1: the time from the cart's clock */
+    int r = rtc_sync();
+    if (r != RTC_OK) { wait_ok("Real-time clock", rtc_problem(r)); set_time(1); }
+  } else set_time(1);
   ui_clock = clock_text;
   main_loop();
 }

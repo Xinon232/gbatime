@@ -1,4 +1,4 @@
-# gbatime 5.0
+# gbatime 5.1
 
 ## Instruction manual
 
@@ -26,7 +26,7 @@ keeps showing the time.
 
 ## The time
 
-The GBA has no real-time clock: gbatime counts the time with the GBA's own
+The GBA itself has no real-time clock: gbatime counts the time with the GBA's own
 crystal, which keeps running while gbatime waits between screen refreshes.
 That is why the screen stays on and gbatime never uses the GBA's sleep
 mode: in sleep, the time would stop.
@@ -38,6 +38,11 @@ mode: in sleep, the time would stop.
 - **Clock correction** (Settings): every GBA's crystal is a little fast or
   slow. If your clock gains or loses time, set how many seconds a day it is
   off (-60 to +60). Example: it is 4 seconds slow after one day, choose +4.
+
+- **Cart clock** (Secret Settings, off by default): some flashcarts have
+  their own battery-backed clock, like the Pokémon game paks. With it on,
+  gbatime takes the time from it at start and does not ask. See
+  *Secret Settings*.
 
 ```screens
 01-set-time Setting the time at start
@@ -200,6 +205,25 @@ original file stays where it was.
 09-controls Controls
 ```
 
+## Secret Settings
+
+The last About page leads to them: SELECT, *About*, Right to the page
+*Secret Settings*, then A. B goes back.
+
+| Setting | |
+|---|---|
+| Real-time clock | Off (the default) or On. On: the time is read from the flashcart's own clock at start, so gbatime does not ask for it, and *Set time* also sets that clock (its date stays). Turning it on reads the clock at once and says what it found |
+
+Not every flashcart has a clock, and on some it must be switched on in the
+cart's own menu (for example the EverDrive GBA's RTC option, or the EZ-Flash
+Omega's RTC setting). The SuperCard has none: there gbatime never touches
+the clock port. When no clock answers, or it was never set (or its battery
+is empty), gbatime says so and asks for the time as usual.
+
+```screens
+31-secret Secret Settings
+```
+
 ## Without an SD card
 
 gbatime also works without a card (or when the card cannot be read): it
@@ -207,7 +231,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 5.0 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 5.1 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
