@@ -143,7 +143,7 @@ def t_boot_clock(c):
     check('boot: the first start saves only that the cart clock was looked for (none here)', sv and sv[1]['rtc_probed'] == 1 and sv[1]['rtc'] == 0
           and sv[2] == [], str(sv and sv[1]))
     check('boot: a new save: SuperFW digits, seconds on the lock screens (6.1)', sv and sv[1]['clock_font'] == 1 and sv[1]['seconds'] == 1
-          and sv[1]['layout'] == 2, str(sv and sv[1]))
+          and sv[1]['layout'] == 3, str(sv and sv[1]))
 
 
 def t_rtc(c):
@@ -293,7 +293,7 @@ def t_snooze_missed(c):
     img = c.card(save=common.save_bytes(snooze=0, alarms=[(7 * 60, 1, '')]))
     d = c.run(img, keys(set_time(6, 59), 'w20:', 'w25:', '+60:B', 'w20:', 'w25:', f'+{frames(301)}:', 'w29:', '+30:A', 'w20:', '+30:'),
               max_frames=frames(800))
-    t1, t2 = d['events'][-6]['emu'], d['events'][-5]['emu']
+    t1, t2 = d['events'][-8]['emu'], d['events'][-6]['emu']      # (B pressed, the second ring)
     check('snooze (2 min): rings again', d['snoozes'] == 1 and d['alarms_fired'] == 2, f"snoozes {d['snoozes']} fired {d['alarms_fired']}")
     check('snooze: 2 minutes later', abs((t2 - t1) / FPS - 120) < 2, f'{(t2 - t1) / FPS:.1f} s')
     # (6.3: a save from 6.1 / 6.2 had 5 / 9 / 10 min: 9 min becomes 10 min, 5 min stays)
