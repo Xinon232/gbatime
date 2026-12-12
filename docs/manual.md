@@ -1,4 +1,4 @@
-# gbatime 6.1
+# gbatime 6.2
 
 ## Instruction manual
 
@@ -79,7 +79,7 @@ The clock shows the time with the seconds, the next alarm ("Next alarm
 by their time. Each alarm shows its sound and a switch: blue is on, grey is
 off. A running countdown or stopwatch is shown at the top right.
 The digits are drawn in the SuperFW font (the font of the menus,
-enlarged); Settings, General, *Clock font* switches to Inter.
+enlarged); Settings, Display, *Clock font* switches to Inter.
 
 | Key | What it does |
 |---|---|
@@ -222,13 +222,13 @@ page (the rows with `>`), B goes back.
 | **General** | |
 | Real-time clock | Off or On: the time from the flashcart's own clock (see *Flashcarts with a clock*). Found at the first start: On |
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
-| Clock font | the big digits: SuperFW (the font of the menus, enlarged; default) or Inter: on the clock, the lock screens, the stopwatch, the countdown and when setting a time |
 | Clock correction | -60 to +60 seconds a day (default 0). Changing it does not make a running stopwatch or countdown jump |
 | **Alarms** | |
 | Snooze | 5, 9 (default) or 10 minutes |
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
 | Countdown sound | the sound when the countdown ends |
 | **Display** | |
+| Clock font | the big digits: SuperFW (the font of the menus, enlarged; default) or Inter: on the clock, the lock screens, the stopwatch, the countdown and when setting a time |
 | Lock screen | the design of the locked screen (see *Lock*) |
 | Display seconds | On (default) or Off: the seconds on all lock screens |
 | Timer text size | how big the next alarm and a running countdown or stopwatch show: Small (the default), Medium or Big, the same three sizes as gbavideo's subtitles. On the clock the countdown or stopwatch is at the top (Small beside the title, Medium and Big in place of it) and the next alarm under the time; on every lock screen both are the lines under the time. A line too long for its size is shown a size smaller |
@@ -252,7 +252,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.1 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 6.2 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are

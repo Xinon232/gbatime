@@ -79,12 +79,14 @@ void scr_mode(void) {
   /* Only once, into the mode: afterwards only the VBlank interrupt changes
    * the register (a read and write here with that interrupt in between put
    * the earlier page back: the screen before showed again for a moment). */
-  if ((R16(REG_DISPCNT) & 0x0f07) == 0x0404) return;
+  if ((R16(REG_DISPCNT) & 0x0f07) == 0x0404) return;   /* (bit 7, the blank, is left out: set until the first flip) */
   uint16_t ime = R16(REG_IME);
   R16(REG_IME) = 0;
   for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];  /* (both pages are copied: all rows start changed) */
   pal_new = 0;
-  R16(REG_DISPCNT) = (uint16_t)(0x0404 | (R16(REG_DISPCNT) & 0x10));   /* mode 4, BG2, the page shown */
+  /* Blanked (white) until the first finished page is flipped in, as gbamp3
+   * does: the empty pages would show for a moment as a black screen. */
+  R16(REG_DISPCNT) = (uint16_t)(0x0484 | (R16(REG_DISPCNT) & 0x10));   /* mode 4, BG2, the page shown, blanked */
   R16(REG_IME) = ime;
 }
 
@@ -110,6 +112,6 @@ IWRAM_CODE void scr_vblank(void) {
     for (unsigned i = 0; i < 256; i++) BG_PAL[i] = pal[i];
     pal_new = 0;
   }
-  R16(REG_DISPCNT) ^= 0x10;
+  R16(REG_DISPCNT) = (uint16_t)((R16(REG_DISPCNT) ^ 0x10) & ~0x80u);
   flip_pending = 0;
 }
