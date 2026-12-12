@@ -54,6 +54,7 @@
 #include <mgba/core/config.h>
 #include <mgba/core/timing.h>
 #include <mgba/internal/gba/gba.h>
+#include <mgba/internal/gba/cart/gpio.h>
 #include <mgba-util/vfs.h>
 #ifdef EZFO_MODEL
 #include "../../gbasd/tests/models/ezfo_model.h"
@@ -159,6 +160,47 @@ static void parse_keys(const char *s) {
   }
 }
 
+/* RTC=...: the cartridge GPIO port (0x080000C4..C9) goes to mGBA's clock. */
+static void (*rtc_mgba_store16)(struct ARMCore *, uint32_t, int16_t, int *);
+static void (*rtc_model_store16)(struct ARMCore *, uint32_t, int16_t, int *);
+static uint32_t (*rtc_mgba_load16)(struct ARMCore *, uint32_t, int *);
+static uint32_t (*rtc_model_load16)(struct ARMCore *, uint32_t, int *);
+/* What the app sends to the clock, decoded from the pins (mGBA keeps no
+   written time): bits on SCK rising while CS is high; the command byte
+   highest bit first, data bytes lowest bit first. Last date/time write kept. */
+static unsigned rtc_pins, rtc_nbits, rtc_cmd, rtc_cur, rtc_nbytes;
+static uint8_t rtc_wbuf[7], rtc_written[7];
+static void rtc_decode(unsigned p) {
+  if ((p & 4) && !(rtc_pins & 4)) { rtc_nbits = 0; rtc_nbytes = 0; rtc_cmd = 0x100; rtc_cur = 0; }
+  if ((p & 4) && (p & 1) && !(rtc_pins & 1)) {
+    unsigned bit = (p >> 1) & 1;
+    if (rtc_cmd == 0x100 || rtc_nbits < 8) {
+      if (rtc_cmd == 0x100) rtc_cmd = 0;
+      rtc_cmd = (rtc_cmd << 1) | bit;
+      if (++rtc_nbits == 8) rtc_cur = 0;
+    } else {
+      rtc_cur |= bit << ((rtc_nbits - 8) & 7);
+      if (((++rtc_nbits - 8) & 7) == 0) {
+        if (rtc_cmd == 0x64 && rtc_nbytes < 7) {
+          rtc_wbuf[rtc_nbytes++] = (uint8_t)rtc_cur;
+          if (rtc_nbytes == 7) memcpy(rtc_written, rtc_wbuf, 7);
+        }
+        rtc_cur = 0;
+      }
+    }
+  }
+  rtc_pins = p;
+}
+static void rtc_store16_hook(struct ARMCore *c, uint32_t a, int16_t v, int *cy) {
+  if (a == 0x080000C4u) rtc_decode((uint16_t)v);
+  if (a >= 0x080000C4u && a < 0x080000CAu) rtc_mgba_store16(c, a, v, cy);
+  else rtc_model_store16(c, a, v, cy);
+}
+static uint32_t rtc_load16_hook(struct ARMCore *c, uint32_t a, int *cy) {
+  if (a >= 0x080000C4u && a < 0x080000CAu) return rtc_mgba_load16(c, a, cy);
+  return rtc_model_load16(c, a, cy);
+}
+
 static uint64_t prof_hist[0x8801];
 static const char *prof;
 int main(int argc, char **argv) {
@@ -184,8 +226,22 @@ int main(int argc, char **argv) {
   if (!v || !core->loadROM(core, v)) return 4;
   core->reset(core);
   setenv("SD_ALLOW_INDEX_WRITES", "1", 0);
+  struct ARMCore *cpu0 = ((struct GBA *)core->board)->cpu;
+  rtc_mgba_store16 = cpu0->memory.store16;
+  rtc_mgba_load16 = cpu0->memory.load16;
   model_install(core);
   model_stats = 0;
+  if (getenv("RTC")) {                             /* RTC=unix seconds: the cart has a real-time clock starting there */
+    struct GBA *gr = core->board;
+    GBAHardwareInitRTC(&gr->memory.hw);
+    core->rtc.override = RTC_FAKE_EPOCH;
+    core->rtc.value = (int64_t)strtoll(getenv("RTC"), 0, 0) * 1000;
+    /* the GPIO port to mGBA's clock, past the cart model (which takes every ROM write) */
+    rtc_model_store16 = cpu0->memory.store16;
+    rtc_model_load16 = cpu0->memory.load16;
+    cpu0->memory.store16 = rtc_store16_hook;
+    cpu0->memory.load16 = rtc_load16_hook;
+  }
   struct GBA *g = core->board;
   if (getenv("NO_OBJ") && atoi(getenv("NO_OBJ"))) g->video.renderer->disableOBJ = true;
   struct mCoreCallbacks stop_cb;
@@ -336,7 +392,9 @@ int main(int argc, char **argv) {
   U(list_scans); U(iwov); U(song_frames); U(song_errors); U(song_mp3_mode); U(underruns); U(audio_played); U(guard);
   U(tod_ms); U(clock_sets); U(ring_kind); U(ring_vbl); U(alarms_fired); U(snoozes); U(stops); U(missed);
   U(ring_default); U(ring_loops); U(imports_ok); U(imports_failed); U(copy_bytes); U(stopwatch_ms); U(countdown_ms);
-  U(alarm_count); U(main_view); U(input_gap_max); U(song_cycles); U(song_cycles_max); U(snd_kind); U(snd_errors); U(countdown_ends); U(vblanks);
+  U(alarm_count); U(main_view); U(input_gap_max); U(song_cycles); U(song_cycles_max); U(snd_kind); U(snd_errors); U(countdown_ends); U(vblanks); U(rtc_state); U(rtc_reads); U(rtc_writes);
+  { const uint8_t *tb = rtc_written;                /* the last date/time the app wrote to the clock */
+    printf("\"rtc_bytes\":\"%02x %02x %02x %02x %02x %02x %02x\",", tb[0], tb[1], tb[2], tb[3], tb[4], tb[5], tb[6]); }
   printf("\"seek\":[");
   unsigned ns = s.seeks < 16 ? s.seeks : 16;
   for (unsigned i = 0; i < ns; i++) {

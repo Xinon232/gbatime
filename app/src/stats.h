@@ -19,7 +19,7 @@ enum { ST_BOOT, ST_PICKER, ST_PLAYING, ST_PAUSED, ST_SEEKING, ST_ENDED, ST_ERROR
 /* gbatime's screens (stats->screen) */
 enum { SCR_NONE, SCR_LIST, SCR_PROMPT, SCR_MENU, SCR_ANGLE, SCR_SEEK, SCR_SETTINGS, SCR_CHOICE, SCR_ABOUT,
        SCR_PLAYBACK, SCR_MESSAGE, SCR_SLEEP, SCR_SUBS, SCR_IMPORT, SCR_DEFAULTS,
-       SCR_CLOCK = 20, SCR_STOPWATCH, SCR_COUNTDOWN, SCR_SETTIME, SCR_LOCK, SCR_RING, SCR_ALARM, SCR_SOUND, SCR_COPY, SCR_MISSED };
+       SCR_CLOCK = 20, SCR_STOPWATCH, SCR_COUNTDOWN, SCR_SETTIME, SCR_LOCK, SCR_RING, SCR_ALARM, SCR_SOUND, SCR_COPY, SCR_MISSED, SCR_SECRET };
 
 struct gbv_seek_log {          /* one seek */
   uint32_t from_frame;         /* picture on screen when the key was pressed */
@@ -72,7 +72,7 @@ struct gbv_stats {
   uint32_t resyncs, links_saved, sub_timing, refills_lost;          /* 1040: stream started again after the menu used the ring; links saved; timing (cs); sound refills lost (interrupts off too long: samples skipped to stay in step) */
   uint32_t snd_packets, snd_cycles, snd_max, input_gap_max;         /* 1056: packets' sound decoded; their cycles; the most for one; most refreshes between two key reads */
   uint32_t flips, flip_line_max, pal_loads, pal_spills;              /* 1072: buffer swaps; latest scanline at a swap; palette loads; ones that ended outside the VBlank (a visible line drawn with part of the old palette) */
-  uint32_t speed16, speed4, speed64, speed1, speedj, speed_pad[3];  /* 1088: speed test ROM (KiB/s): 16 / 4 / 64 / 1 sectors at a time, 16 at random places */
+  uint32_t speed16, speed4, speed64, speed1, speedj, rtc_state, rtc_reads, rtc_writes;  /* 1088: speed test ROM (KiB/s): 16 / 4 / 64 / 1 sectors at a time, 16 at random places; gbatime 5.1: the last real-time clock read (0 none yet, 1 OK, 2 no clock, 3 not set), reads, writes */
   uint32_t menu_key_vbl, menu_drawn_vbl, resync_vbls, resync_pics;   /* 1120: SELECT taken; the menu drawn; the last restart after the menu (refreshes); pictures it decoded */
   uint32_t resync_bytes, resync_max_vbls, menu_pad[2];               /* 1136: bytes it read; the longest restart; [0]: menu closed -> next picture shown (refreshes); [1]: menus left with the kept picture (4.0) */
   /* 5.0: songs (song.c) */

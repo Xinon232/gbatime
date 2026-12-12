@@ -299,7 +299,7 @@ void ui_message(const char *title, const char *lines) {
   STATS->screen = SCR_MESSAGE;
 }
 
-void ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned pages, unsigned screen) {
+int ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned pages, unsigned screen) {
   unsigned pg = 0;
   input_reset();
   for (;;) {
@@ -319,7 +319,8 @@ void ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned
       wait_frame();
       if (ui_tick && ui_tick()) { input_reset(); break; }
       unsigned p = input_frame();
-      if (p & KEY_B) return;
+      if (p & KEY_B) return 0;
+      if ((p & KEY_A) && pg + 1 == pages) return 1;   /* (5.1: the last About page opens Secret Settings) */
       if ((p & KEY_RIGHT) && pg + 1 < pages) { pg++; break; }
       if ((p & KEY_LEFT) && pg > 0) { pg--; break; }
     }

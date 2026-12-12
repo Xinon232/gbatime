@@ -38,6 +38,7 @@ static void sanitize(void) {
   if (s->time_format > 1) s->time_format = FMT_24H;
   if (s->snooze > 2) s->snooze = 1;
   if (s->correction > 60 || s->correction < -60) s->correction = 0;
+  if (s->rtc > 1) s->rtc = 0;
   if (s->count_h > 23 || s->count_m > 59 || s->count_s > 59) { s->count_h = s->count_s = 0; s->count_m = 5; }
   for (unsigned i = 0; i < MAX_ALARMS; i++) {
     struct alarm *a = &save.alarm[i];
