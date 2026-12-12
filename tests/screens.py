@@ -47,7 +47,7 @@ def lock_shots(c, k, S, only=None):
     at 6:52, the stopwatch and a countdown running; and the choice."""
     if not only:
         img = c.card(save=sb(lock_style=4))
-        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', S),
+        shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+10:A', 'w7:', S),
               ['39-lock-choice'], max_s=40)
         img = c.card(save=sb(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), clock_font=0))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+30:SHOT', '+20:L+R:4', 'w24:', '+130:SHOT'),

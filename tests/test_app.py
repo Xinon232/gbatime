@@ -213,7 +213,7 @@ def t_correction(c):
     # 6.1: changing it does not move the running time: the stopwatch (and a countdown, the time) go on without a jump
     # (before, the new value was applied to the whole time since start: after 10 min, +60 s a day moved them 0.4 s)
     img = c.card(save=common.save_bytes())
-    k = [set_time(10, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(600)}:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
+    k = [set_time(10, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(600)}:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN',
          '+10:A', 'w7:', '+20:DOWN:150', '+10:A', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
     d = c.run(img, keys(*k), max_frames=frames(700))
     sv = newest_save(img, c.work)
@@ -356,7 +356,7 @@ LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock 
 def t_lock_styles(c):
     # a new save: Clock light; Settings: Lock screen -> Analog clock dark (4th of the list), saved; L + R then shows it
     img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
          '+10:A', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
     check('lock screen: Clock light by default', d['lock_screen'] == 0 and d['screen'] == SCR['LOCK'], f"style {d['lock_screen']}")
@@ -506,7 +506,7 @@ def t_info_size(c):
     the clock in each size: taller text from Small to Medium to Big, all in the
     16 px header (nothing drawn on rows 16-19)."""
     img = c.card(save=common.save_bytes())
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+8:DOWN',
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
                         '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'), max_frames=frames(30))
     sv = newest_save(img, c.work)
     got = sv[1]['info_size'] if sv else None
@@ -580,6 +580,22 @@ def t_import(c, m, model='supercard'):
     check('import: from a folder', d['imports_ok'] == 1)
 
 
+def t_no_black_start(c):
+    """6.2: no black frame while starting (blanked = white until the first page)."""
+    from PIL import Image
+    d = c.work / 'blackstart'
+    d.mkdir(exist_ok=True)
+    for f in d.glob('*'):
+        f.unlink()
+    c.run(c.card(save=common.save_bytes()), '+1:SHOT;+120:', max_frames=frames(10), shots=d, burst=110)
+    dark = []
+    for f in sorted(d.glob('burst-*.ppm')):
+        px = Image.open(f).convert('L').getdata()
+        if sum(1 for v in px if v < 40) > len(px) // 2:
+            dark.append(f.name)
+    check('start: no black frame (first 110 frames)', not dark and any(d.glob('burst-*.ppm')), f'dark: {dark[:5]} ({len(dark)})')
+
+
 def t_v61(c, m):
     """6.1: the sound list (2 built-ins, the imported files, "Import sounds..."); START
     on an alarm opens its page; Settings > Display > Display seconds Off, saved."""
@@ -589,7 +605,7 @@ def t_v61(c, m):
     check('sound list: Motivation, Morning, 1 file, Import sounds... (4 rows)', d['screen'] == SCR['SOUND'] and d['count'] == 4, f"screen {d['screen']} rows {d['count']}")
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w23:', '+20:B', 'w20:', '+20:DOWN', '+10:START', 'w26:', '+20:'), max_frames=frames(30))
     check('START on New alarm: the time editor; START on an alarm: its page', d['screen'] == SCR['ALARM'], f"screen {d['screen']}")
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+10:A', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'),
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+8:DOWN', '+10:A', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'),
               max_frames=frames(30))
     sv = newest_save(img, c.work)
     check('Display seconds: Off, saved', sv and sv[1]['seconds'] == 0, f"saved {sv and sv[1]['seconds']}")
@@ -634,12 +650,12 @@ def t_settings(c):
     k = ['w23:', '+20:A', 'w20:', '+20:SELECT', 'w6:', '+20:A', 'w23:', '+20:UP', '+8:RIGHT'] + ['+8:UP'] * 30 + ['+8:A', 'w6:', '+20:B', 'w20:', '+30:']
     d = c.run(img, ';'.join(k), max_frames=frames(40))
     check('settings: Set time (12 h editor)', d['clock_sets'] == 2 and abs(d['tod_ms'] - (13 * 3600 + 30 * 60) * 1000) < 5000, f"{d['tod_ms']}")
-    # General > Clock font (3rd row) -> SuperFW, saved; the clock's digits then drawn differently, in the same place
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', 'w32:',
+    # Display > Clock font (1st row) -> SuperFW, saved; the clock's digits then drawn differently, in the same place
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', '+20:DOWN', '+10:A', 'w34:',
          '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
     c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
-    check('settings: General > Clock font SuperFW saved', sv and sv[1]['clock_font'] == 1, str(sv and sv[1]))
+    check('settings: Display > Clock font SuperFW saved', sv and sv[1]['clock_font'] == 1, str(sv and sv[1]))
     from PIL import Image
     pics = []
     for f in (0, 1):
@@ -688,7 +704,7 @@ def main():
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
-             ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)),
+             ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)), ('blackstart', lambda: t_no_black_start(c)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
         if a.only and name not in a.only.split(','):

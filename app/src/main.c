@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.1"
+#define VERSION "6.2"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -801,9 +801,9 @@ static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark",
  * real-time clock is Off: with it On the flashcart sets the time), then the
  * pages General, Alarms, Display, and About. */
 enum { I_TIME, I_GENERAL, I_ALARMS, I_DISPLAY, I_ABOUT, I_RTC, I_FORMAT, I_FONT, I_CORR, I_SNOOZE, I_VOLUME, I_CDSOUND, I_LOCK, I_INFO, I_SECONDS };
-static const uint8_t page_general[] = {I_RTC, I_FORMAT, I_FONT, I_CORR};
+static const uint8_t page_general[] = {I_RTC, I_FORMAT, I_CORR};
 static const uint8_t page_alarms[] = {I_SNOOZE, I_VOLUME, I_CDSOUND};
-static const uint8_t page_display[] = {I_LOCK, I_SECONDS, I_INFO};
+static const uint8_t page_display[] = {I_FONT, I_LOCK, I_SECONDS, I_INFO};
 static const char *const info_names[3] = {"Small", "Medium", "Big"};
 static const char *const font_names[2] = {"Inter", "SuperFW"};   /* (6.1: SuperFW the default) */
 /* Volume boost: 1 + level in the save (0: not set, +6 dB) */
