@@ -21,8 +21,15 @@ static void wait_frame(void) {
 }
 
 void ui_begin(void) {
+  static int done;
   scr_mode();                                     /* mode 4, two pages (screen.h) */
-  R16(0x04000020) = 0x100;                       /* BG2 unscaled, unturned */
+  if (done) return;
+  /* BG2 unscaled, unturned: only once (nothing else changes it). 6.0: a write
+   * of the reference point while the screen is drawn restarts the picture
+   * from its top row at that line: every new screen showed its title near
+   * the bottom for one refresh (the "flash" when a list opened). */
+  done = 1;
+  R16(0x04000020) = 0x100;
   R16(0x04000022) = 0;
   R16(0x04000024) = 0;
   R16(0x04000026) = 0x100;

@@ -23,7 +23,7 @@ unsigned sound_kind(void);
 void sound_boost(unsigned level);
 /* The built-in sounds: "" (the alarm), then music in the ROM, named with a
  * '*' (no file name on the card has one). */
-#define SOUND_BUILTINS 3
+#define SOUND_BUILTINS 2
 extern const char *const sound_builtin[SOUND_BUILTINS];
 /* What the lists show for a sound's name. */
 const char *sound_title(const char *name);

@@ -27,8 +27,11 @@ struct settings {
   uint8_t lock_style;        /* LOCK_* (main.c), default 0: Light */
   uint8_t boost;             /* volume boost: 0 not set (+6 dB), else 1 + index into boost_gains (Off, +3, +6, +9 dB) */
   uint8_t info_size;         /* the countdown / stopwatch line on the clock: 0 Small (in the header), 1 Medium, 2 Big */
-  uint8_t rtc;               /* 5.1 Secret Settings: 1 use the cart's real-time clock (default 0: Off) */
-  uint8_t reserved[54];
+  uint8_t rtc;               /* 1 use the cart's real-time clock (default 0: Off; 6.0: On when found at the first start) */
+  uint8_t clock_font;        /* 6.0: the big digits: 0 Inter, 1 SuperFW (enlarged) */
+  uint8_t rtc_probed;        /* 6.0: 1 once the cart's clock was looked for (the first start) */
+  uint8_t layout;            /* 0: saved before 6.0 (lock styles and sound names are moved on load), 1: 6.0 */
+  uint8_t reserved[51];
 };
 
 struct alarm {
