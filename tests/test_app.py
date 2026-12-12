@@ -339,8 +339,9 @@ def t_lock_styles(c):
         img = c.card(save=common.save_bytes(lock_style=old, layout=0, alarms=[(9 * 60, 1, '*wake')]))
         d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
         check(f'lock screen: an older save\'s style {old} shows style {new}', d['lock_screen'] == new, f"style {d['lock_screen']}")
+    c.run(img, keys(set_time(8, 0), 'w20:', '+20:DOWN', '+10:A', '+30:'), max_frames=frames(20))     # (A: the alarm off, saved)
     sv = newest_save(img, c.work)
-    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 1, '')] and sv[1]['layout'] == 1, str(sv and sv[2]))
+    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 0, '')] and sv[1]['layout'] == 1, str(sv and sv[2]))
     # every design: locked over minute changes (8:58 -> 9:00, Sunrise lights up),
     # with the countdown running; an alarm rings, A, back to the lock; START held 1 s unlocks
     for i, name in enumerate(LOCK_STYLES):
@@ -521,8 +522,8 @@ def t_info_size(c):
 
 def t_import(c, m, model='supercard'):
     img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
-    # START: the browser at the root ("Music" folder first, then the file); A on the file imports it
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+20:'),
+    # START: the browser at the root (the folders gbatime (made at the first start) and Music, then the file); A on the file imports it
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+20:'),
               model=model, max_frames=frames(40))
     got = common.card_read(img, '/gbatime/' + m['mp3'].name, c.work)
     check(f'import ({model}): copied into /gbatime, the same bytes', d['imports_ok'] == 1 and got == m['mp3'].read_bytes(),
@@ -608,7 +609,7 @@ def t_no_drift_in_menus(c):
     if not big.exists():
         ffmpeg('-f', 'lavfi', '-i', 'anoisesrc=d=300:c=pink:r=44100:a=0.3', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '320k', str(big))
     img = c.card(root=[big])
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+30:'), max_frames=frames(400))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+30:'), max_frames=frames(400))
     t = d['tod_ms'] - 8 * 3600 * 1000
     want = (d['emu_frames'] - d['events'][set_time(8, 0).__len__() - 1]['emu']) * 280896 / 16777216 * 1000
     check('import of 12 MB: copied; the clock keeps time meanwhile', d['imports_ok'] == 1 and abs(t - want) < 60,
