@@ -401,7 +401,7 @@ int main(int argc, char **argv) {
   U(list_scans); U(iwov); U(song_frames); U(song_errors); U(song_mp3_mode); U(underruns); U(audio_played); U(guard);
   U(tod_ms); U(clock_sets); U(ring_kind); U(ring_vbl); U(alarms_fired); U(snoozes); U(stops); U(missed);
   U(ring_default); U(ring_loops); U(imports_ok); U(imports_failed); U(copy_bytes); U(stopwatch_ms); U(countdown_ms);
-  U(alarm_count); U(main_view); U(input_gap_max); U(song_cycles); U(song_cycles_max); U(snd_kind); U(snd_errors); U(countdown_ends); U(vblanks); U(rtc_state); U(rtc_reads); U(rtc_writes);
+  U(alarm_count); U(main_view); U(input_gap_max); U(song_cycles); U(song_cycles_max); U(snd_kind); U(snd_errors); U(countdown_ends); U(vblanks); U(rtc_state); U(rtc_reads); U(rtc_writes); U(file_index); U(bookmark_frame);
   { const uint8_t *tb = rtc_written;                /* the last date/time the app wrote to the clock */
     printf("\"rtc_bytes\":\"%02x %02x %02x %02x %02x %02x %02x\",", tb[0], tb[1], tb[2], tb[3], tb[4], tb[5], tb[6]); }
   printf("\"seek\":[");

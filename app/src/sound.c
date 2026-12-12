@@ -28,7 +28,7 @@ void sound_boost(unsigned level) { boost_level = level < BOOST_LEVELS ? level : 
  * is gone, Motivation also plays when a file cannot. */
 extern const uint8_t music_morning[], music_morning_end[], music_wake[], music_wake_end[];
 const char *const sound_builtin[SOUND_BUILTINS] = {"", "*morning"};
-static const char *const builtin_titles[SOUND_BUILTINS] = {"Motivation (music)", "Morning (music)"};
+static const char *const builtin_titles[SOUND_BUILTINS] = {"Motivation", "Morning"};
 
 const char *sound_title(const char *name) {
   for (unsigned i = 0; i < SOUND_BUILTINS; i++)

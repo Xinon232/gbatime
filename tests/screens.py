@@ -34,23 +34,28 @@ def shots(c, img, script, names, max_s=200, model='supercard', env=None):
         im.resize((480, 320), Image.NEAREST).save(OUT / f'{n}.png')
 
 
-LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big', 'night', 'sunrise']
+def sb(**k):
+    """A save with SuperFW clock digits (the default since 6.0)."""
+    return common.save_bytes(**{'clock_font': 1, **k})
+
+
+LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big']
 
 
 def lock_shots(c, k, S, only=None):
     """Each lock screen design (Settings: Lock screen), at 6:40 with an alarm
     at 6:52, the stopwatch and a countdown running; and the choice."""
     if not only:
-        img = c.card(save=common.save_bytes(lock_style=6))
+        img = c.card(save=sb(lock_style=4))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', S),
               ['39-lock-choice'], max_s=40)
-        img = c.card(save=common.save_bytes(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), clock_font=1))
+        img = c.card(save=sb(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), clock_font=0))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:', '+30:SHOT', '+20:L+R:4', 'w24:', '+130:SHOT'),
-              ['23-clock-superfw', '38-lock-superfw'], max_s=60)
+              ['23-clock-inter', '38-lock-inter'], max_s=60)
     for i, name in enumerate(LOCKS):
         if only and name not in only:
             continue
-        img = c.card(save=common.save_bytes(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), lock_style=i))
+        img = c.card(save=sb(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), lock_style=i))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:L', 'w21:', '+20:A', '+30:R', 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:',
                         '+20:L+R:4', 'w24:', '+130:SHOT'), [f'{30 + i}-lock-{name}'], max_s=60)
 
@@ -71,7 +76,7 @@ def main():
         return lock_shots(c, k, S, a.locks.split(','))
     alarms = [(6 * 60 + 30, 1, ''), (7 * 60, 1, m['mp3'].name), (7 * 60 + 15, 0, ''), (22 * 60, 0, m['mp3'].name)]
     img = c.card(gbatime=[m['mp3']], root=[m['mp3']], folders={'/Music': [m['mp3']]},
-                 save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
+                 save=sb(alarms=alarms, count=(0, 10, 0)))
     # boot, clock, alarm page, sound picker, settings, a choice, about (at most 64 events a run)
     shots(c, img, k('w23:', '+30:SHOT', t.set_time(6, 12)[2:], 'w20:', '+70:SHOT', '+10:DOWN', '+10:DOWN', '+10:A:70', 'w26:', S,
                     '+10:DOWN', '+10:DOWN', '+10:A', 'w27:', S, '+10:B', 'w26:', '+10:B', 'w20:', '+20:SELECT', 'w6:', S,
@@ -82,17 +87,17 @@ def main():
                     'w34:', S, '+10:B', 'w6:', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S),
           ['21-settings-alarms', '22-settings-display', '08-about', '09-controls'], max_s=60)
     # stopwatch, countdown, lock, ring, missed (the 6:30 alarm)
-    img = c.card(gbatime=[m['mp3']], save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
-    shots(c, img, k(t.set_time(6, 29), 'w20:', '+20:L', 'w21:', '+20:A', '+200:SHOT', '+10:R', 'w20:', '+20:R', 'w22:', S, '+10:A',
+    img = c.card(gbatime=[m['mp3']], save=sb(alarms=alarms, count=(0, 10, 0)))
+    shots(c, img, k(t.set_time(6, 29), 'w20:', '+20:L', 'w21:', '+20:A', '+50:A', '+50:A', '+50:A', '+60:A', '+40:SHOT', '+10:R', 'w20:', '+20:R', 'w22:', S, '+10:A',
                     '+100:SHOT', '+10:L+R:4', 'w24:', S, 'w25:', S, f'+{t.frames(301)}:', 'w29:', S, '+20:A', 'w24:', '+20:'),
           ['11-stopwatch', '12-countdown', '13-countdown-running', '14-lock', '15-ring', '16-missed'], max_s=500)
     # 12 h clock with a snooze
-    img = c.card(save=common.save_bytes(time_format=1, alarms=[(18 * 60 + 57, 1, '')]))
+    img = c.card(save=sb(time_format=1, alarms=[(18 * 60 + 57, 1, '')]))
     shots(c, img, k('w23:', '+20:', '+8:UP', '+8:UP', '+8:UP', '+8:UP', '+8:UP', '+8:UP', '+8:RIGHT', '+8:DOWN', '+8:DOWN', '+8:DOWN',
                     '+8:DOWN', '+8:SHOT', '+8:A', 'w20:', 'w25:', S, '+20:B', 'w20:', S), ['17-set-time-12h', '18-ring-12h', '19-snoozed-12h'], max_s=300)
     # the import browser
     img = c.card(root=[m['mp3']], folders={'/Music': [m['mp3']]})
-    shots(c, img, k(t.set_time(8, 0), 'w20:', '+20:START', 'w13:', S, '+10:DOWN', '+10:DOWN', '+10:A', 'w10:', S), ['10-import', '20-imported'], max_s=60)
+    shots(c, img, k(t.set_time(8, 0), 'w20:', *t.to_import(0)[:-1], 'w13:', S, '+10:DOWN', '+10:DOWN', '+10:A', 'w10:', S), ['10-import', '20-imported'], max_s=60)
     lock_shots(c, k, S)
     files = sorted(OUT.glob('[0-9]*.png'))
     sheet = Image.new('RGB', (2 * 480 + 30, ((len(files) + 1) // 2) * 330 + 10), (200, 200, 200))
