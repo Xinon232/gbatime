@@ -1,4 +1,4 @@
-# gbatime 5.1
+# gbatime 5.2
 
 ## Instruction manual
 
@@ -220,8 +220,16 @@ Omega's RTC setting). The SuperCard has none: there gbatime never touches
 the clock port. When no clock answers, or it was never set (or its battery
 is empty), gbatime says so and asks for the time as usual.
 
+A clock that was never set (or whose battery ran out) also needs a date:
+gbatime then asks for the time and, after it, the date (day . month . year,
+Up / Down change, Left / Right move, A confirms) and stores both in the
+clock. gbaplanner takes today's date from the same clock. A clock that is
+already set keeps its date; set the date in the flashcart's menu or in
+gbaplanner (Secret Settings, *Set today*).
+
 ```screens
 31-secret Secret Settings
+32-set-date The date, for a clock that was never set
 ```
 
 ## Without an SD card
@@ -231,7 +239,7 @@ says so at start, the alarms play the built-in sounds, and nothing is saved.
 
 ## About / licence
 
-gbatime 5.1 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 5.2 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
