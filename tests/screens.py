@@ -20,12 +20,12 @@ R = Path(__file__).resolve().parents[1]
 OUT = R / 'docs' / 'screens'
 
 
-def shots(c, img, script, names, max_s=200, model='supercard'):
+def shots(c, img, script, names, max_s=200, model='supercard', env=None):
     """script: KEYS with SHOT events; names: the file name of each SHOT in order."""
     d = c.work / 'shots'
     for f in d.glob('*.ppm'):
         f.unlink()
-    c.run(img, script, model=model, max_frames=t.frames(max_s), shots=d)
+    c.run(img, script, model=model, max_frames=t.frames(max_s), shots=d, extra_env=env)
     got = sorted(d.glob('ui-*.ppm'))
     if len(got) != len(names):
         print('shots', len(got), 'of', len(names), names)
@@ -77,6 +77,10 @@ def main():
     shots(c, img, k(t.set_time(6, 12), 'w20:', '+20:SELECT', 'w6:', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN', '+10:DOWN',
                     '+10:DOWN', '+10:DOWN', '+10:A', 'w8:', S, '+10:RIGHT', S, '+10:RIGHT', '+10:RIGHT', '+10:RIGHT', '+10:A', 'w30:', S),
           ['08-about', '09-controls', '31-secret'], max_s=60)
+    # 5.2: a cart clock never set: the date after the time
+    shots(c, c.card(save=common.save_bytes(rtc=1)), k('w10:', '+30:A', *t.set_time(7, 30), 'w31:', '+20:UP', '+8:RIGHT', '+8:UP',
+                                                       '+8:RIGHT', '+20:', S), ['32-set-date'], max_s=60, model='everdrive',
+          env={'RTC': '1800000000', 'RTC_UNSET': '1', 'TZ': 'UTC'})
     # stopwatch, countdown, lock, ring, missed (the 6:30 alarm)
     img = c.card(gbatime=[m['mp3']], save=common.save_bytes(alarms=alarms, count=(0, 10, 0)))
     shots(c, img, k(t.set_time(6, 29), 'w20:', '+20:L', 'w21:', '+20:A', '+200:SHOT', '+10:R', 'w20:', '+20:R', 'w22:', S, '+10:A',

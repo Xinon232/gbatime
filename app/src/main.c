@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "5.1"
+#define VERSION "5.2"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -437,14 +437,91 @@ static int rtc_sync(void) {
   clock_was_set();
   return RTC_OK;
 }
-/* The time just set goes to the cart's clock too (its date stays; a clock
- * that has none takes 1 January 2026). */
+/* 5.2: the date, for a cart clock that has none (never set, or its battery
+ * ran out): day.month.year, 2000..2099. Up / Down change, Left / Right move,
+ * A confirms (no cancel: the clock needs one). */
+static unsigned month_days(unsigned y, unsigned m) {
+  static const uint8_t n[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+  return m == 2 && y % 4 == 0 ? 29u : n[m - 1];      /* (2000..2099: every fourth year) */
+}
+static void date_edit(struct rtc_time *t) {
+  unsigned field = 0;
+  int redraw = 1, dirty = 1;
+  uint32_t rep[2] = {0, 0};
+  for (;;) {
+    if (redraw) {
+      ui_begin();
+      ui_header("Set the date", "");
+      ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
+      center_text(22, "What is the date?", C_GREY);
+      center_small(92, "day . month . year", C_GREY);
+      center_small(106, "For the cart's clock (gbaplanner", C_GREY);
+      center_small(116, "takes today's date from it too).", C_GREY);
+      center_small(132, "Up / Down: change   Left / Right: move", C_GREY);
+      center_small(146, "A: OK", C_GREY);
+      STATS->screen = SCR_SETDATE;
+      input_reset();
+      redraw = 0;
+      dirty = 1;
+    }
+    if (dirty) {
+      dirty = 0;
+      const struct digit_font *f = &digits_mid;
+      char p[3][6];
+      char *e = fmt_u(p[0], t->day);
+      if (t->day < 10) { p[0][1] = p[0][0]; p[0][0] = '0'; e = p[0] + 2; }
+      *e = 0;
+      e = fmt_u(p[1], t->month);
+      if (t->month < 10) { p[1][1] = p[1][0]; p[1][0] = '0'; e = p[1] + 2; }
+      *e = 0;
+      *fmt_u(p[2], t->year) = 0;
+      const int gap = 12;
+      int w[3], total = 2 * gap;
+      for (int i = 0; i < 3; i++) total += w[i] = digits_width(f, p[i]);
+      int x = (240 - total) / 2, y = 48;
+      ui_fill(0, 44, 240, 44, C_WHITE);
+      for (int i = 0; i < 3; i++) {
+        digits_draw(f, x, y, p[i], C_BLACK, C_WHITE);
+        if (i == (int)field) ui_fill(x + 2, y + f->height + 4, w[i] - 4, 4, C_BLUE);
+        x += w[i];
+        if (i < 2) ui_fill(x + gap / 2 - 2, y + f->height - 4, 4, 4, C_BLACK);
+        x += gap;
+      }
+      STATS->sel = field;
+    }
+    frame();
+    if (app_tick()) { redraw = 1; continue; }
+    unsigned k = input_frame(), held = input_held;
+    if (k & KEY_A) return;
+    if (k & KEY_LEFT) { field = (field + 2) % 3; dirty = 1; }
+    if (k & KEY_RIGHT) { field = (field + 1) % 3; dirty = 1; }
+    for (unsigned j = 0; j < 2; j++) {
+      unsigned key = j ? KEY_DOWN : KEY_UP;
+      int step = 0;
+      if (k & key) { step = 1; rep[j] = vblank_count + REPEAT_FIRST; }
+      else if ((held & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
+      if (!step) continue;
+      int up = !j;
+      if (field == 0) { unsigned n = month_days(t->year, t->month); t->day = (uint8_t)(up ? t->day % n + 1 : (t->day + n - 2) % n + 1); }
+      else if (field == 1) t->month = (uint8_t)(up ? t->month % 12 + 1 : (t->month + 10) % 12 + 1);
+      else t->year = (uint16_t)(up ? (t->year == 2099 ? 2000 : t->year + 1) : (t->year == 2000 ? 2099 : t->year - 1));
+      if (t->day > month_days(t->year, t->month)) t->day = (uint8_t)month_days(t->year, t->month);
+      dirty = 1;
+    }
+  }
+}
+
+/* The time just set goes to the cart's clock too. Its date stays; a clock
+ * that has none (5.2) asks for the date first. */
 static void rtc_store(void) {
   struct rtc_time t;
   if (!rtc_allowed()) return;
   int r = rtc_read(&t);
   if (r == RTC_NONE) return;                        /* (nothing answers: nothing to write to) */
-  if (r != RTC_OK) t = (struct rtc_time){2026, 1, 1, 0, 0, 0};
+  if (r != RTC_OK) {
+    t = (struct rtc_time){2026, 1, 1, 0, 0, 0};
+    date_edit(&t);
+  }
   uint32_t tod = clock_tod_ms() / 1000u;
   t.hour = (uint8_t)(tod / 3600u);
   t.minute = (uint8_t)(tod / 60u % 60u);
@@ -452,7 +529,7 @@ static void rtc_store(void) {
   if (!rtc_write(&t)) STATS->rtc_writes++;
 }
 static const char *rtc_problem(int r) {
-  return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet the time: it is stored\nin the clock." :
+  return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet the time and the date:\nthey are stored in the clock." :
                             "This cart has no real-time\nclock that answers. Turn it\nOff in Secret Settings, or\ncheck the cart's own RTC\nsetting.";
 }
 
@@ -791,7 +868,10 @@ static void secret_screen(void) {
         char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
         fmt_hm(o, now_minute());
         wait_ok("Real-time clock", t);
-      } else wait_ok("Real-time clock", rtc_problem(r));
+      } else {
+        wait_ok("Real-time clock", rtc_problem(r));
+        if (r == RTC_NOT_SET) set_time(0);            /* 5.2: then the time and the date go to the clock */
+      }
     }
   }
 }

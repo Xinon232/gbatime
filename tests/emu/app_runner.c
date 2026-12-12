@@ -169,6 +169,9 @@ static uint32_t (*rtc_model_load16)(struct ARMCore *, uint32_t, int *);
    written time): bits on SCK rising while CS is high; the command byte
    highest bit first, data bytes lowest bit first. Last date/time write kept. */
 static unsigned rtc_pins, rtc_nbits, rtc_cmd, rtc_cur, rtc_nbytes;
+/* RTC_UNSET=1: the clock reports a lost power (never set) until the app
+   writes its status or the date and time. */
+static int rtc_unset = -1;
 static uint8_t rtc_wbuf[7], rtc_written[7];
 static void rtc_decode(unsigned p) {
   if ((p & 4) && !(rtc_pins & 4)) { rtc_nbits = 0; rtc_nbytes = 0; rtc_cmd = 0x100; rtc_cur = 0; }
@@ -181,6 +184,7 @@ static void rtc_decode(unsigned p) {
     } else {
       rtc_cur |= bit << ((rtc_nbits - 8) & 7);
       if (((++rtc_nbits - 8) & 7) == 0) {
+        if (rtc_cmd == 0x62 || rtc_cmd == 0x64) rtc_unset = 0;
         if (rtc_cmd == 0x64 && rtc_nbytes < 7) {
           rtc_wbuf[rtc_nbytes++] = (uint8_t)rtc_cur;
           if (rtc_nbytes == 7) memcpy(rtc_written, rtc_wbuf, 7);
@@ -197,7 +201,12 @@ static void rtc_store16_hook(struct ARMCore *c, uint32_t a, int16_t v, int *cy) 
   else rtc_model_store16(c, a, v, cy);
 }
 static uint32_t rtc_load16_hook(struct ARMCore *c, uint32_t a, int *cy) {
-  if (a >= 0x080000C4u && a < 0x080000CAu) return rtc_mgba_load16(c, a, cy);
+  if (rtc_unset < 0) rtc_unset = getenv("RTC_UNSET") != 0;
+  if (a >= 0x080000C4u && a < 0x080000CAu) {
+    uint32_t v = rtc_mgba_load16(c, a, cy);
+    if (a == 0x080000C4u && rtc_unset && rtc_cmd == 0x63 && rtc_nbits == 16) v |= 2;   /* status bit 7: power lost */
+    return v;
+  }
   return rtc_model_load16(c, a, cy);
 }
 

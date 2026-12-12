@@ -167,6 +167,13 @@ def t_rtc(c):
               model='everdrive', extra_env=env, max_frames=frames(30))
     check('rtc: On: Set time writes the new time to the cart\'s clock (2026-12-12 Sat 08:15:00, BCD)', d['rtc_writes'] == 1
           and d['clock_sets'] == 2 and d['rtc_bytes'] == '26 12 12 06 08 15 00', f"writes {d['rtc_writes']}, sets {d['clock_sets']}, bytes {d['rtc_bytes']}")
+    # 5.2: a clock never set: the message, the time, then the date; both written
+    d = c.run(c.card(save=common.save_bytes(rtc=1)), keys(f'w{SCR["MESSAGE"]}:', '+30:A', *set_time(8, 0), f'w{SCR["SETDATE"]}:', '+20:UP',
+                                                         '+8:RIGHT', '+8:UP', '+8:RIGHT', '+8:UP', '+8:A', 'w20:', '+20:'),
+              model='everdrive', extra_env=dict(env, RTC_UNSET='1'), max_frames=frames(40))
+    check('rtc: a clock never set asks for the time and the date and stores both (2027-02-02 Tue 08:00)',
+          d['rtc_state'] == 3 and d['rtc_writes'] == 1 and d['rtc_bytes'].startswith('27 02 02 02 08 00 0') and d['screen'] == SCR['CLOCK'],
+          f"state {d['rtc_state']}, writes {d['rtc_writes']}, bytes {d['rtc_bytes']}, screen {d['screen']}")
     # Settings > About (last row) > page 5 > A: Secret Settings; A: On (the clock is read), A on the message, B
     img = c.card()
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:', *['+8:DOWN'] * 8, '+10:A', 'w8:', '+10:RIGHT', '+8:RIGHT', '+8:RIGHT',
