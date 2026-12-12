@@ -57,13 +57,8 @@ SemiBold** by Rasmus Andersson (https://rsms.me/inter), **SIL Open Font
 License 1.1**. Only pictures of the digits and the colon are in the ROM;
 the font file itself is not distributed.
 
-## The built-in alarm
-
-"Alarm Sound Effect" by **bonzille** (OpenGameArt.org), **CC0 1.0**; see
-`assets/README.md`.
-
 ## The built-in wake-up music
 
-"Good Morning" by **Cakeflaps @ You're Perfect Studio** (OpenGameArt.org),
+The alarm sounds "Morning" and "Motivation" (the default): "Good Morning" by **Cakeflaps @ You're Perfect Studio** (OpenGameArt.org),
 used under **CC0 1.0**, and "Motivation To Wake Up" by **Alex McCulloch /
 Pro Sensory** (OpenGameArt.org), **CC0 1.0**; see `assets/README.md`.

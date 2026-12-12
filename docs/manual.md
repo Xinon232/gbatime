@@ -1,12 +1,12 @@
-# gbatime 5.2
+# gbatime 6.0
 
 ## Instruction manual
 
 gbatime turns the Game Boy Advance into an alarm clock. It shows the time
 in big digits, rings up to ten alarms every day, and has a stopwatch and a
 countdown. An alarm plays an `.mp3` or `.gac` file from the SD card of a
-SuperCard SD, EZ-Flash Omega or EverDrive GBA, the built-in alarm sound, or
-one of two built-in pieces of wake-up music.
+SuperCard SD, EZ-Flash Omega or EverDrive GBA, or one of two built-in
+pieces of wake-up music (*Motivation*, the default, and *Morning*).
 Ringing, A stops it and B snoozes it. L+R locks the keys while the screen
 keeps showing the time.
 
@@ -15,34 +15,52 @@ keeps showing the time.
 1. **Copy** `gbatime.gba` anywhere on the SD card, and the sounds you want
    to wake up to (`.mp3`, or gbamp3's `.gac`) anywhere too.
 2. **Start** `gbatime.gba`. Set the time first: Up / Down change the hours,
-   Right moves to the minutes, A confirms.
+   Right moves to the minutes, A confirms. (A flashcart with its own clock:
+   gbatime finds it and takes the time from it, see *The time*.)
 3. **Add an alarm**: on *+ New alarm*, press A, set its time, A. It is on.
 4. **Pick its sound**: press START, choose a sound file. gbatime copies it
    into the folder `gbatime`. Then hold A for 1 second on the alarm, choose
    *Sound* and pick the file.
-5. **Leave the GBA on.** The GBA has no clock that keeps running when it is
-   switched off, so gbatime forgets the time when you turn it off. Use L+R
-   to lock it on the nightstand.
+5. **Leave the GBA on.** Without a flashcart clock, gbatime forgets the
+   time when you turn the GBA off. Use L+R to lock it on the nightstand.
 
 ## The time
 
-The GBA itself has no real-time clock: gbatime counts the time with the GBA's own
-crystal, which keeps running while gbatime waits between screen refreshes.
-That is why the screen stays on and gbatime never uses the GBA's sleep
-mode: in sleep, the time would stop.
+gbatime counts the time with the GBA's own crystal, which keeps running
+while gbatime waits between screen refreshes. That is why the screen stays
+on and gbatime never uses the GBA's sleep mode: in sleep, the time would
+stop.
 
 - **At start** gbatime asks for the time (*What time is it?*). Up / Down
   change the selected part, Left / Right move between hours and minutes
   (and am / pm in the 12-hour format), A confirms. The seconds start at 0.
-- **Later**: SELECT, *Set time*.
-- **Clock correction** (Settings): every GBA's crystal is a little fast or
-  slow. If your clock gains or loses time, set how many seconds a day it is
-  off (-60 to +60). Example: it is 4 seconds slow after one day, choose +4.
+- **Later**: SELECT, *Set time* (the first row of Settings).
+- **Clock correction** (Settings, General): every GBA's crystal is a little
+  fast or slow. If your clock gains or loses time, set how many seconds a
+  day it is off (-60 to +60). Example: it is 4 seconds slow after one day,
+  choose +4.
 
-- **Cart clock** (Secret Settings, off by default): some flashcarts have
-  their own battery-backed clock, like the Pokémon game paks. With it on,
-  gbatime takes the time from it at start and does not ask. See
-  *Secret Settings*.
+### Flashcarts with a clock
+
+Some flashcarts have their own battery-backed clock, like the Pokémon game
+paks (on some it must be switched on in the cart's own menu, for example
+the EverDrive GBA's or the EZ-Flash Omega's RTC option).
+
+- **The first start** looks for that clock once. When it answers with a
+  time, *Real-time clock* (Settings, General) turns **On** by itself.
+- **On**: at every start the time comes from the cart's clock, and gbatime
+  does not ask for it. *Set time* is not in Settings then: the time and the
+  date are set in the flashcart's menu.
+- **A clock that was never set** (or whose battery is empty): gbatime says
+  so at the first start and stays Off. Set the clock in the flashcart's
+  menu, then turn *Real-time clock* On.
+- **Turning it On** in Settings reads the clock at once and says what it
+  found; when no clock answers, it stays Off. **Off**: the time is asked at
+  every start again, and *Set time* is back. Use this after moving the SD
+  card to a flashcart with (or without) a clock.
+- The SuperCard has no clock: there gbatime never touches the clock port.
+- When it is On but no clock answers at a start (another cart), gbatime
+  says so and asks for the time for this time.
 
 ```screens
 01-set-time Setting the time at start
@@ -77,13 +95,12 @@ off. A running countdown or stopwatch is shown at the top right.
 
 - Up to **10 alarms**. Each one is **on or off** and rings **every day** at
   its time (the GBA does not know the date, so there are no weekdays).
-- **+ New alarm**: A, set the time, A. The new alarm is on and plays the
-  built-in sound.
+- **+ New alarm**: A, set the time, A. The new alarm is on and plays
+  *Motivation*.
 - **Edit** (hold A 1 s on an alarm): *Time*, *Alarm: On / Off*, *Sound*,
   *Delete alarm* (asks first). B goes back and saves.
-- **Sound**: *Built-in alarm*, the music *Good Morning* or *Motivation To
-  Wake Up* (both built in, no card needed), or one of the files in the
-  folder `gbatime`.
+- **Sound**: the music *Motivation* (the default) or *Morning* (both built
+  in, no card needed), or one of the files in the folder `gbatime`.
   A picks a sound: the tick moves to it and the list stays open. A on
   the sound with the tick plays it, so you hear what it sounds like; A
   again stops it. START plays any selected sound the same way. B goes
@@ -92,8 +109,6 @@ off. A running countdown or stopwatch is shown at the top right.
 
 ```screens
 04-sound Choosing a sound (A on the ticked one listens, B goes back)
-05-settings Settings
-06-time-format Time format
 ```
 
 ### When an alarm rings
@@ -107,8 +122,8 @@ sound plays in a loop.
   **Missed alarm** stays on the screen until you press A.
 - An alarm rings from every screen: the clock, the menus, the stopwatch,
   the countdown, an import, and while locked (afterwards the lock is back).
-- If an alarm's file is missing or cannot be played, the built-in alarm
-  plays instead, so an alarm is always heard.
+- If an alarm's file is missing or cannot be played, *Motivation* plays
+  instead, so an alarm is always heard.
 
 ```screens
 15-ring An alarm ringing
@@ -142,7 +157,8 @@ is at the top right.
 1 second**, which unlocks. Alarms and the countdown still ring while
 locked; A or B work then as usual, and the lock comes back afterwards.
 
-What the locked screen looks like is chosen in Settings, **Lock screen**:
+What the locked screen looks like is chosen in Settings, Display, **Lock
+screen**:
 
 | Design | |
 |---|---|
@@ -151,22 +167,19 @@ What the locked screen looks like is chosen in Settings, **Lock screen**:
 | Analog clock light | a clock face with hands, black on white; the next alarm is the short orange hand |
 | Analog clock dark | the same in light grey on dark grey |
 | Big clock | the hours above the minutes, as large as the screen allows; the next alarm and a countdown at the side |
-| Drifting clock | like Clock light, but the time moves to another place every minute, so no part of the screen shows the same all night; the unlock hint shows for 10 seconds |
-| Info panel | the time with seconds, the next alarm with a bar that fills as it comes, the countdown with its bar, the stopwatch |
 | Night (dim red) | dim red on black: hardly any light in a dark bedroom |
 | Sunrise (wake-up light) | dark until 30 minutes before the next alarm (or snooze), then the screen slowly turns red, orange and a warm light, like a wake-up light |
 
 ```screens
-39-lock-choice Settings, Lock screen
+39-lock-choice Settings, Display, Lock screen
 30-lock-clock-light Clock light (the default)
 31-lock-clock-dark Clock dark
 32-lock-analog-light Analog clock light
 33-lock-analog-dark Analog clock dark
 34-lock-big Big clock
-35-lock-drifting Drifting clock
-36-lock-info Info panel
-37-lock-night Night (dim red)
-38-lock-sunrise Sunrise, 12 minutes before the alarm
+35-lock-night Night (dim red)
+36-lock-sunrise Sunrise, 12 minutes before the alarm
+38-lock-superfw Clock light with the SuperFW clock font
 ```
 
 ## Importing sounds
@@ -188,64 +201,50 @@ original file stays where it was.
 
 ## Settings
 
+SELECT on the clock. Settings are in pages, like gbaplanner's: A opens a
+page (the rows with `>`), B goes back.
+
 | Setting | |
 |---|---|
-| Set time | the time of day |
+| Set time | the time of day (only while *Real-time clock* is Off) |
+| **General** | |
+| Real-time clock | Off or On: the time from the flashcart's own clock (see *Flashcarts with a clock*). Found at the first start: On |
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
+| Clock font | the big digits: Inter (default) or SuperFW (the font of the menus, enlarged): on the clock, the lock screens, the stopwatch, the countdown and when setting a time |
+| Clock correction | -60 to +60 seconds a day (default 0) |
+| **Alarms** | |
 | Snooze | 5, 9 (default) or 10 minutes |
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
 | Countdown sound | the sound when the countdown ends |
+| **Display** | |
 | Lock screen | the design of the locked screen (see *Lock*) |
 | Timer text size | how big the next alarm and a running countdown or stopwatch show: Small (the default), Medium or Big, the same three sizes as gbavideo's subtitles. On the clock the countdown or stopwatch is at the top (Small beside the title, Medium and Big in place of it) and the next alarm under the time; on every lock screen both are the lines under the time. A line too long for its size is shown a size smaller |
-| Clock correction | -60 to +60 seconds a day (default 0) |
 | About | version, controls, credits |
 
 ```screens
+05-settings Settings
+05b-general General
+06-time-format Time format
+21-settings-alarms Alarms
+22-settings-display Display
+23-clock-superfw The clock with the SuperFW clock font
 08-about About
 09-controls Controls
-```
-
-## Secret Settings
-
-The last About page leads to them: SELECT, *About*, Right to the page
-*Secret Settings*, then A. B goes back.
-
-| Setting | |
-|---|---|
-| Real-time clock | Off (the default) or On. On: the time is read from the flashcart's own clock at start, so gbatime does not ask for it, and *Set time* also sets that clock (its date stays). Turning it on reads the clock at once and says what it found |
-
-Not every flashcart has a clock, and on some it must be switched on in the
-cart's own menu (for example the EverDrive GBA's RTC option, or the EZ-Flash
-Omega's RTC setting). The SuperCard has none: there gbatime never touches
-the clock port. When no clock answers, or it was never set (or its battery
-is empty), gbatime says so and asks for the time as usual.
-
-A clock that was never set (or whose battery ran out) also needs a date:
-gbatime then asks for the time and, after it, the date (day . month . year,
-Up / Down change, Left / Right move, A confirms) and stores both in the
-clock. gbaplanner takes today's date from the same clock. A clock that is
-already set keeps its date; set the date in the flashcart's menu or in
-gbaplanner (Secret Settings, *Set today*).
-
-```screens
-31-secret Secret Settings
-32-set-date The date, for a clock that was never set
 ```
 
 ## Without an SD card
 
 gbatime also works without a card (or when the card cannot be read): it
-says so at start, the alarms play the built-in sounds, and nothing is saved.
+says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 5.2 by Halim Jarrar, GPL-3.0-or-later (with an additional
+gbatime 6.0 by Halim Jarrar, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
-drawn from the Inter font (SIL Open Font License 1.1). The built-in alarm
-is "Alarm Sound Effect" by bonzille (OpenGameArt.org, CC0). The built-in
-music is "Good Morning" by Cakeflaps @ You're Perfect Studio and
+drawn from the Inter font (SIL Open Font License 1.1). The built-in
+music (the sounds *Morning* and *Motivation*) is "Good Morning" by Cakeflaps @ You're Perfect Studio and
 "Motivation To Wake Up" by Alex McCulloch / Pro Sensory (both
 OpenGameArt.org, CC0). The full
 credits are in `NOTICES.md`.
