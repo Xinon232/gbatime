@@ -294,8 +294,14 @@ def t_snooze_missed(c):
     d = c.run(img, keys(set_time(6, 59), 'w20:', 'w25:', '+60:B', 'w20:', 'w25:', f'+{frames(301)}:', 'w29:', '+30:A', 'w20:', '+30:'),
               max_frames=frames(800))
     t1, t2 = d['events'][-6]['emu'], d['events'][-5]['emu']
-    check('snooze (5 min): rings again', d['snoozes'] == 1 and d['alarms_fired'] == 2, f"snoozes {d['snoozes']} fired {d['alarms_fired']}")
-    check('snooze: 5 minutes later', abs((t2 - t1) / FPS - 300) < 2, f'{(t2 - t1) / FPS:.1f} s')
+    check('snooze (2 min): rings again', d['snoozes'] == 1 and d['alarms_fired'] == 2, f"snoozes {d['snoozes']} fired {d['alarms_fired']}")
+    check('snooze: 2 minutes later', abs((t2 - t1) / FPS - 120) < 2, f'{(t2 - t1) / FPS:.1f} s')
+    # (6.3: a save from 6.1 / 6.2 had 5 / 9 / 10 min: 9 min becomes 10 min, 5 min stays)
+    for old, new in ((0, 1), (1, 2), (2, 2)):
+        img2 = c.card(save=common.save_bytes(snooze=old, layout=2, alarms=[(9 * 60, 1, '')]))
+        c.run(img2, keys(set_time(8, 0), 'w20:', '+20:DOWN', '+10:A', '+30:'), max_frames=frames(20))
+        sv = newest_save(img2, c.work)
+        check(f'snooze: an older save\'s {(5, 9, 10)[old]} min becomes {(2, 5, 10)[new]} min', sv and sv[1]['snooze'] == new and sv[1]['layout'] == 3, str(sv and sv[1]))
     check('unanswered: stops after 5 min, "Missed alarm" shown', d['missed'] == 1 and d['stops'] == 0, f"missed {d['missed']}")
     check('missed: A closes it', d['screen'] == SCR['CLOCK'])
 
@@ -350,7 +356,7 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
-LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock']
+LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock light', 'Big clock dark']
 
 
 def t_lock_styles(c):
@@ -371,7 +377,7 @@ def t_lock_styles(c):
         check(f'lock screen: an older save\'s ({"before 6.0" if lay == 0 else "6.0"}) style {old} shows style {new}', d['lock_screen'] == new, f"style {d['lock_screen']}")
     c.run(img, keys(set_time(8, 0), 'w20:', '+20:DOWN', '+10:A', '+30:'), max_frames=frames(20))     # (A: the alarm off, saved)
     sv = newest_save(img, c.work)
-    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 0, '')] and sv[1]['layout'] == 2
+    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 0, '')] and sv[1]['layout'] == 3
           and sv[1]['clock_font'] == 1, str(sv and sv[1:]))
     # every design: locked over minute changes (8:58 -> 9:00, Sunrise lights up),
     # with the countdown running; an alarm rings, A, back to the lock; START held 1 s unlocks
@@ -640,12 +646,12 @@ def t_alarm_edit(c, m):
 
 def t_settings(c):
     img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
-    # SELECT: Settings (Set time, General, Alarms, Display, About); General > Time format -> 6:56 pm; Alarms > Snooze -> 5 min; back
+    # SELECT: Settings (Set time, General, Alarms, Display, About); General > Time format -> 6:56 pm; Alarms > Snooze -> 2 min; back
     k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', 'w32:', '+20:B', 'w6:',
          '+20:DOWN', '+10:A', 'w33:', '+20:A', 'w7:', '+20:UP', '+10:A', 'w33:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
-    check('settings: General > time format 12 h and Alarms > snooze 5 min saved', sv and sv[1]['time_format'] == 1 and sv[1]['snooze'] == 0, str(sv and sv[1]))
+    check('settings: General > time format 12 h and Alarms > snooze 2 min saved', sv and sv[1]['time_format'] == 1 and sv[1]['snooze'] == 0, str(sv and sv[1]))
     # Set time from Settings: 8:00 -> 9:30 (12 h editor: hours, minutes, am / pm)
     k = ['w23:', '+20:A', 'w20:', '+20:SELECT', 'w6:', '+20:A', 'w23:', '+20:UP', '+8:RIGHT'] + ['+8:UP'] * 30 + ['+8:A', 'w6:', '+20:B', 'w20:', '+30:']
     d = c.run(img, ';'.join(k), max_frames=frames(40))

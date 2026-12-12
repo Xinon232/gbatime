@@ -5,7 +5,7 @@
 #include "stats.h"
 
 struct save_image save;
-const uint8_t snooze_minutes[3] = {5, 9, 10};
+const uint8_t snooze_minutes[3] = {2, 5, 10};      /* 6.3: 2 min new, 9 min gone */
 static const char *const slot_names[2] = {SAVE_DIR "/SAVE0.DAT", SAVE_DIR "/SAVE1.DAT"};
 static unsigned newest = 1;          /* the next save goes to newest ^ 1 */
 static FIL sf;
@@ -23,7 +23,7 @@ static void defaults(void) {
   memcpy(save.magic, "GBTSAVE1", 8);
   save.set.snooze = 1;
   save.set.count_m = 5;
-  save.set.layout = 2;
+  save.set.layout = 3;
   save.set.clock_font = 1;          /* 6.1: SuperFW */
   save.set.seconds = 1;
 }
@@ -58,8 +58,12 @@ static void sanitize(void) {
     s->seconds = 1;
     s->layout = 2;
   }
-  if (s->layout != 2) s->layout = 2;
-  if (s->lock_style > 4) s->lock_style = 0;
+  if (s->layout == 2) {                    /* saved by 6.1 / 6.2: snooze 5 / 9 / 10 min -> 5 / 10 / 10 min */
+    s->snooze = s->snooze == 0 ? 1 : 2;
+    s->layout = 3;
+  }
+  if (s->layout != 3) s->layout = 3;
+  if (s->lock_style > 5) s->lock_style = 0;
   if (s->seconds > 1) s->seconds = 1;
   if (s->count_h > 23 || s->count_m > 59 || s->count_s > 59) { s->count_h = s->count_s = 0; s->count_m = 5; }
   for (unsigned i = 0; i < MAX_ALARMS; i++) {

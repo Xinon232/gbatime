@@ -39,7 +39,7 @@ def sb(**k):
     return common.save_bytes(**{'clock_font': 1, **k})
 
 
-LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big']
+LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big-light', 'big-dark']
 
 
 def lock_shots(c, k, S, only=None):

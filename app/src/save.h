@@ -21,7 +21,7 @@ enum { FMT_24H, FMT_12H };
 
 struct settings {
   uint8_t time_format;       /* FMT_24H (default) / FMT_12H */
-  uint8_t snooze;            /* index into snooze_minutes (default 1: 9 min) */
+  uint8_t snooze;            /* index into snooze_minutes (default 1: 5 min; 6.3: 2 / 5 / 10) */
   int8_t correction;         /* clock correction, seconds per day (-60..60) */
   uint8_t count_h, count_m, count_s;   /* the countdown's last duration (default 5 min) */
   uint8_t lock_style;        /* LOCK_* (main.c), default 0: Light */
@@ -30,7 +30,7 @@ struct settings {
   uint8_t rtc;               /* 1 use the cart's real-time clock (default 0: Off; 6.0: On when found at the first start) */
   uint8_t clock_font;        /* 6.0: the big digits: 0 Inter, 1 SuperFW (enlarged; 6.1: the default) */
   uint8_t rtc_probed;        /* 6.0: 1 once the cart's clock was looked for (the first start) */
-  uint8_t layout;            /* 0: saved before 6.0 (lock styles and sound names are moved on load), 1: 6.0, 2: 6.1 */
+  uint8_t layout;            /* 0: saved before 6.0 (lock styles and sound names are moved on load), 1: 6.0, 2: 6.1, 3: 6.3 (snooze 2 / 5 / 10) */
   uint8_t seconds;           /* 6.1: the lock screens show the seconds (default 1) */
   uint8_t reserved[50];
 };

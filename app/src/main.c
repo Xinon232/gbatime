@@ -11,7 +11,7 @@
  *   off, every day). A: on / off (on "New alarm": a new one), A held 1 s:
  *   edit (time, on / off, sound, delete). START: import a sound from the
  *   card; SELECT: Settings.
- * - Ringing: A stops, B snoozes (Settings: 5, 9 or 10 min); unanswered,
+ * - Ringing: A stops, B snoozes (Settings: 2, 5 or 10 min); unanswered,
  *   the alarm stops after 5 minutes and "Missed alarm" stays on screen.
  * - L + R locks (the screen stays on, dark, with the time; the keys do
  *   nothing) until START is held 1 s; an alarm still rings.
@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.2"
+#define VERSION "6.3"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -791,10 +791,10 @@ static void import_screen(int from_list) {
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_STYLES };
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_BIG_DARK, LOCK_STYLES };
 /* (pairs in light and dark are named alike; 6.1: Night and Sunrise are gone) */
-static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock"};
-static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big clock"};
+static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock light", "Big clock dark"};
+static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big light", "Big dark"};
 
 /* ---- settings ---- */
 /* 6.0: in categories, like gbaplanner. On top: Set time (only while the
@@ -916,7 +916,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
       break;
     case I_FORMAT: { static const char *const opts[2] = {"18:56", "6:56 pm"}; set_choose("Time format", opts, 2, &save.set.time_format); break; }
     case I_FONT: set_choose("Clock font", font_names, 2, &save.set.clock_font); break;
-    case I_SNOOZE: { static const char *const opts[3] = {"5 min", "9 min", "10 min"}; set_choose("Snooze", opts, 3, &save.set.snooze); break; }
+    case I_SNOOZE: { static const char *const opts[3] = {"2 min", "5 min", "10 min"}; set_choose("Snooze", opts, 3, &save.set.snooze); break; }
     case I_CDSOUND: {
       char nm[SOUND_NAME];
       strcpy(nm, save.countdown_sound);
@@ -1357,6 +1357,7 @@ static void lock_screen(void) {
       struct lock_look k = style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT ? look_light : look_dark;
       int every = timer_shown() || save.set.seconds;    /* (redrawn each second) */
       switch (style) {
+      case LOCK_BIG_DARK:
       case LOCK_BIG_LIGHT: if (min != shown_min || every) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG:
       case LOCK_ANALOG_LIGHT: if (min != shown_min || every) lock_analog(&k, min != shown_min || save.set.seconds); break;

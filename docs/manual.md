@@ -1,4 +1,4 @@
-# gbatime 6.2
+# gbatime 6.3
 
 ## Instruction manual
 
@@ -126,7 +126,7 @@ The screen shows the time and the alarm, the bar at the top blinks, and the
 sound plays in a loop.
 
 - **A**: stop.
-- **B**: snooze for 5, 9 or 10 minutes (Settings: *Snooze*, 9 by default).
+- **B**: snooze for 2, 5 or 10 minutes (Settings: *Snooze*, 5 by default).
 - **Nobody answers**: after 5 minutes the alarm stops by itself and
   **Missed alarm** stays on the screen until you press A.
 - An alarm rings from every screen: the clock, the menus, the stopwatch,
@@ -178,7 +178,8 @@ screen**:
 | Clock dark | the same in light grey on dark grey |
 | Analog clock light | a clock face with hands, black on white; the next alarm is the short orange hand, the seconds the thin red one |
 | Analog clock dark | the same in light grey on dark grey |
-| Big clock | the hours above the minutes, as large as the screen allows; at the side the seconds with a bar filling up each minute, the next alarm and a countdown |
+| Big clock light | the hours above the minutes, as large as the screen allows, black on white; at the side the seconds with a bar filling up each minute, the next alarm and a countdown |
+| Big clock dark | the same in light grey on dark grey |
 
 Every design shows the **seconds**; Settings, Display, *Display seconds:
 Off* hides them on all of them at once.
@@ -189,7 +190,8 @@ Off* hides them on all of them at once.
 31-lock-clock-dark Clock dark
 32-lock-analog-light Analog clock light
 33-lock-analog-dark Analog clock dark
-34-lock-big Big clock
+34-lock-big-light Big clock light
+35-lock-big-dark Big clock dark
 38-lock-inter Clock light with the Inter clock font
 ```
 
@@ -224,7 +226,7 @@ page (the rows with `>`), B goes back.
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
 | Clock correction | -60 to +60 seconds a day (default 0). Changing it does not make a running stopwatch or countdown jump |
 | **Alarms** | |
-| Snooze | 5, 9 (default) or 10 minutes |
+| Snooze | 2, 5 (default) or 10 minutes |
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
 | Countdown sound | the sound when the countdown ends |
 | **Display** | |
@@ -252,7 +254,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.2 by halimj, GPL-3.0-or-later (with an additional
+gbatime 6.3 by halimj, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
