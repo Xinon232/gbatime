@@ -7,6 +7,7 @@ volatile uint32_t clock_epochs;
 int clock_is_set;
 static int64_t offset_ms;          /* time of day = running time + offset (mod a day) */
 static int corr;                   /* seconds per day */
+static int64_t base_raw, base_run; /* 6.1: the running time at the last change of the correction */
 
 void clock_init(void) {
   R16(REG_TM2CNT + 2) = 0;
@@ -37,7 +38,11 @@ int64_t clock_run_ms(void) {
   uint64_t c = clock_cycles();
   /* (c >> 8): 65536 a second; ms = that * 1000 / 65536 (no overflow for 400 years) */
   int64_t ms = (int64_t)(((c >> 8) * 1000u) >> 16);
-  return ms + ms * corr / 86400;
+  /* 6.1: corrected from the last change on, so a new correction does not move
+   * the running time (before, it was applied to the whole time since start:
+   * the stopwatch and a countdown jumped by up to a minute per day running) */
+  int64_t d = ms - base_raw;
+  return base_run + d + d * corr / 86400;
 }
 
 int64_t clock_abs_ms(void) { return clock_run_ms() + offset_ms; }
@@ -60,7 +65,10 @@ void clock_set(uint32_t tod_ms) {
 
 void clock_correction(int s_per_day) {
   if (s_per_day == corr) return;
-  int64_t abs = clock_abs_ms();
-  corr = s_per_day;
-  offset_ms = abs - clock_run_ms();               /* no jump */
+  uint64_t c = clock_cycles();
+  int64_t ms = (int64_t)(((c >> 8) * 1000u) >> 16);
+  int64_t d = ms - base_raw;
+  base_run += d + d * corr / 86400;               /* the running time now ... */
+  base_raw = ms;
+  corr = s_per_day;                               /* ... goes on from here: no jump of it nor of the time */
 }

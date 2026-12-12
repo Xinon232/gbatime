@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.0"
+#define VERSION "6.1"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -178,8 +178,12 @@ static void sfw_draw(const struct digit_font *f, int x, int y, const char *s, ui
   unsigned k = sfw_scale(f);
   uint8_t cf = (uint8_t)scr_color(fg), cb = (uint8_t)scr_color(bg);
   int y0 = y + ((int)f->height - (int)(sfw.h * k)) / 2;
-  ui_fill(x, y, digits_width(f, s), f->height, bg);
-  scr_dirty(y, y + (int)f->height);
+  /* (enlarged by whole pixels the digits can be a little taller than the
+   * font's height: clear and redraw all of their rows, or the edge of the
+   * previous digit stays behind) */
+  int top = y0 < y ? y0 : y, bot = y0 + (int)(sfw.h * k) > y + (int)f->height ? y0 + (int)(sfw.h * k) : y + (int)f->height;
+  ui_fill(x, top, digits_width(f, s), bot - top, bg);
+  scr_dirty(top, bot);
   for (; *s; s++) {
     unsigned g = dig_of(*s);
     int cw = dig_w(f, *s);
@@ -238,6 +242,9 @@ static const char *const view_names[3] = {"Stopwatch", "Clock", "Countdown"};
 /* stopwatch (running ms, clock.h) */
 static int sw_run;
 static int64_t sw_start, sw_acc;
+/* 6.1: the last three lap times (A while running); the fourth replaces the first */
+static uint32_t sw_laps[3];
+static unsigned sw_lap_n;
 static uint32_t sw_ms(void) { return (uint32_t)(sw_acc + (sw_run ? clock_run_ms() - sw_start : 0)); }
 /* countdown */
 enum { CD_IDLE, CD_RUN, CD_PAUSE };
@@ -523,21 +530,25 @@ static void sound_row(const struct list *l, unsigned i, struct row *o) {
     return;
   }
   i -= SOUND_BUILTINS;
-  if (i >= snd_files) {
-    strcpy(o->text, "Import sounds: START on the clock");
-    o->flags |= RF_SUB;
+  if (i >= snd_files) {                            /* 6.1: the last row, under a line: import more */
+    strcpy(o->text, "Import sounds...");
+    o->flags |= RF_SEP;
     return;
   }
   const char *n = browse_name(i);
   strncpy(o->text, n, sizeof o->text - 1);
+  if (i == 0) o->flags |= RF_SEP;                  /* (a line between the built-in sounds and the imported ones) */
   if (!strcmp(n, snd_cur)) o->flags |= RF_CHECK;
 }
 
-/* name: SOUND_NAME bytes; A picks (1), B leaves it (0). START plays / stops a preview. */
+static void import_screen(int from_list);
+
+/* name: SOUND_NAME bytes; A picks (1), B leaves it (0). START plays / stops a preview.
+ * 6.1: the two built-in sounds, a line, the imported sounds, a line, Import sounds. */
 static int pick_sound(const char *title, char *name) {
   snd_files = card_ok ? browse_scan(ROOT, BROWSE_FILES) : 0;
   snd_cur = name;
-  struct list l = {.title = title, .count = snd_files + SOUND_BUILTINS + (snd_files == 0), .exits = KEY_A | KEY_B | KEY_START,
+  struct list l = {.title = title, .count = snd_files + SOUND_BUILTINS + 1, .exits = KEY_A | KEY_B | KEY_START,
                    .screen = SCR_SOUND, .row = sound_row};
   l.sel = 0;
   for (unsigned b = 0; b < SOUND_BUILTINS; b++)
@@ -548,6 +559,15 @@ static int pick_sound(const char *title, char *name) {
   for (;;) {
     ui_begin();
     unsigned k = list_run(&l);
+    if (l.sel == SOUND_BUILTINS + snd_files) {        /* Import sounds */
+      if (k != KEY_A) { if (k == KEY_B) break; continue; }
+      if (previewing) { sound_stop(); previewing = 0; }
+      import_screen(1);
+      snd_files = card_ok ? browse_scan(ROOT, BROWSE_FILES) : 0;   /* (the list again, with the new sounds) */
+      l.count = snd_files + SOUND_BUILTINS + 1;
+      l.sel = l.count - 1;
+      continue;
+    }
     const char *pick = l.sel < SOUND_BUILTINS ? sound_builtin[l.sel] : browse_name(l.sel - SOUND_BUILTINS);
     if (k == KEY_START || (k == KEY_A && !strcmp(pick, name))) {   /* START, or A on the sound already chosen: listen (again: stop) */
       if (previewing) { sound_stop(); previewing = 0; }
@@ -709,7 +729,8 @@ static int import_file(unsigned i) {
   return 0;
 }
 
-static void import_screen(void) {
+/* from_list: opened from a sound list (6.1; before, START on the clock). */
+static void import_screen(int from_list) {
   if (!card_ok) { wait_ok("Import", "There is no SD card."); return; }
   struct list l = {.exits = KEY_A | KEY_B, .screen = SCR_IMPORT, .row = import_row,
                    .empty = "No .mp3 or .gac files\nin this folder."};
@@ -763,30 +784,28 @@ static void import_screen(void) {
     unsigned nl = strlen(sel_name);
     if (nl > 30) { memcpy(o, sel_name, 27); o = fmt_s(o + 27, "..."); }
     else o = fmt_s(o, sel_name);
-    fmt_s(o, "\n\nPick it for an alarm:\nhold A on the alarm.");
+    fmt_s(o, from_list ? "\n\nIt is in the sound list now." : "\n\nPick it for an alarm:\nhold A on the alarm.");
     wait_ok("Import", t);
     rescan = 1;
   }
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_NIGHT, LOCK_SUNRISE, LOCK_STYLES };
-/* (pairs in light and dark are named alike) */
-static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock",
-                                                    "Night (dim red)", "Sunrise (wake-up light)"};
-static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big clock",
-                                                    "Night", "Sunrise"};
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_STYLES };
+/* (pairs in light and dark are named alike; 6.1: Night and Sunrise are gone) */
+static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock"};
+static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big clock"};
 
 /* ---- settings ---- */
 /* 6.0: in categories, like gbaplanner. On top: Set time (only while the
  * real-time clock is Off: with it On the flashcart sets the time), then the
  * pages General, Alarms, Display, and About. */
-enum { I_TIME, I_GENERAL, I_ALARMS, I_DISPLAY, I_ABOUT, I_RTC, I_FORMAT, I_FONT, I_CORR, I_SNOOZE, I_VOLUME, I_CDSOUND, I_LOCK, I_INFO };
+enum { I_TIME, I_GENERAL, I_ALARMS, I_DISPLAY, I_ABOUT, I_RTC, I_FORMAT, I_FONT, I_CORR, I_SNOOZE, I_VOLUME, I_CDSOUND, I_LOCK, I_INFO, I_SECONDS };
 static const uint8_t page_general[] = {I_RTC, I_FORMAT, I_FONT, I_CORR};
 static const uint8_t page_alarms[] = {I_SNOOZE, I_VOLUME, I_CDSOUND};
-static const uint8_t page_display[] = {I_LOCK, I_INFO};
+static const uint8_t page_display[] = {I_LOCK, I_SECONDS, I_INFO};
 static const char *const info_names[3] = {"Small", "Medium", "Big"};
-static const char *const font_names[2] = {"Inter", "SuperFW"};
+static const char *const font_names[2] = {"Inter", "SuperFW"};   /* (6.1: SuperFW the default) */
 /* Volume boost: 1 + level in the save (0: not set, +6 dB) */
 static unsigned boost_level(void) { return save.set.boost >= 1 && save.set.boost <= 4 ? save.set.boost - 1u : 2u; }
 static const char *const boost_names[4] = {"Off", "+3 dB", "+6 dB", "+9 dB"};
@@ -806,6 +825,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   case I_VOLUME: t = fmt_s(t, "Volume boost: "); fmt_s(t, boost_names[boost_level()]); break;
   case I_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
   case I_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
+  case I_SECONDS: fmt_s(t, save.set.seconds ? "Display seconds: On" : "Display seconds: Off"); break;
   case I_INFO: t = fmt_s(t, "Timer text size: "); fmt_s(t, info_names[save.set.info_size < 3 ? save.set.info_size : 0]); break;
   case I_CORR: {
     int c = save.set.correction;
@@ -824,11 +844,11 @@ static const char *const about_titles[4] = {"About", "Controls", "Controls", "So
 static const char *const about_lines[4][9] = {
     {"gbatime " VERSION, "An alarm clock for the GBA.", "Halim Jarrar, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#Built-in sounds: CC0 (manual).",
      "#MP3: Helix (RealNetworks RPSL).", "#SD card: gbaSD and FatFs.", "#Fonts: SuperFW, 5x7.", "#Keep the GBA switched on."},
-    {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: import, SELECT: settings", "L / R: stopwatch, countdown",
-     "#Everywhere", "Hold B 1 s: back to the clock", "L + R: lock", "Hold START 1 s: unlock"},
-    {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / stop, B: reset", "#Countdown", "Up / Down, Left / Right: set",
+    {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: edit alarm (as hold A)", "L / R: stopwatch, countdown",
+     "#Everywhere", "SELECT: settings, L + R: lock", "Hold B 1 s: back to the clock", "Hold START 1 s: unlock"},
+    {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", ""},
-    {"#Sounds", "Put .mp3 or .gac files on the", "card. START on the clock copies", "one into the folder gbatime.",
+    {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
      "#The time", "Carts with a clock: the time", "comes from it (Settings,", "General). Others: set it at", "every start."},
 };
 
@@ -905,6 +925,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
     }
     case I_LOCK: set_choose("Lock screen", lock_names, LOCK_STYLES, &save.set.lock_style); break;
     case I_INFO: set_choose("Timer text size", info_names, 3, &save.set.info_size); break;
+    case I_SECONDS: save.set.seconds ^= 1; save_now(); break;     /* 6.1: on every lock screen */
     case I_CORR: {
       static char texts[121][16];
       static const char *opts[121];
@@ -992,10 +1013,6 @@ static void draw_alarm_row(unsigned i) {
   txt_draw_bg(6, y, 6, 120, t, 0, a->on ? C_BLACK : C_GREY, bg);
   char snd[SOUND_NAME + 4], nm[SOUND_NAME + 4];
   strcpy(nm, sound_title(a->sound));
-  if (a->sound[0] == '*') {                        /* (the built-in music: without " (music)" here) */
-    size_t n = strlen(nm);
-    if (n > 8 && !strcmp(nm + n - 8, " (music)")) nm[n - 8] = 0;
-  }
   small_fit(nm, SND_X1 - SND_X0, snd);
   small_draw(SND_X1 - (int)small_width(snd), y + 5, snd, C_GREY);
   /* a switch: on (blue, right) / off (grey, left) */
@@ -1099,6 +1116,27 @@ static void draw_stopwatch(int force) {
   txt_draw(x0 + w0 + 2, 58, 0, 240, f, 0, C_GREY);
 }
 
+/* 6.1: the lap times under the stopwatch, in their places 1-3 (the newest black) */
+static void draw_laps(void) {
+  ui_fill(0, 80, 240, 30, C_WHITE);
+  unsigned n = sw_lap_n < 3 ? sw_lap_n : 3;
+  for (unsigned slot = 0; slot < n; slot++) {
+    /* the lap in this place: the newest k with (k - 1) % 3 == slot */
+    unsigned k = sw_lap_n - (sw_lap_n - 1 - slot) % 3;
+    if (k > sw_lap_n || k == 0) continue;
+    uint32_t ms = sw_laps[slot];
+    char t[32], *o = fmt_s(t, "Lap ");
+    o = fmt_u(o, k);
+    o = fmt_s(o, "   ");
+    o = fmt_hms(o, ms / 1000);
+    *o++ = '.';
+    fmt_2(o, ms / 10 % 100);
+    center_small(81 + (int)slot * 10, t, k == sw_lap_n ? C_BLACK : C_GREY);
+  }
+  STATS->file_index = sw_lap_n;                     /* (tests: laps taken; the newest's time) */
+  STATS->bookmark_frame = sw_lap_n ? sw_laps[(sw_lap_n - 1) % 3] : 0;
+}
+
 static unsigned cd_field;           /* 0 h, 1 m, 2 s (while not running) */
 static void draw_countdown(int force) {
   static uint32_t shown = ~0u;
@@ -1128,7 +1166,7 @@ static void draw_countdown(int force) {
 
 static const char *view_hint(void) {
   switch (view) {
-  case VIEW_STOPWATCH: return sw_run ? "A: stop" : sw_ms() ? "A: go on      B: reset" : "A: start";
+  case VIEW_STOPWATCH: return sw_run ? "A: lap      B: stop" : sw_ms() ? "A: go on      B: reset" : "A: start";
   case VIEW_COUNTDOWN:
     return cd_state == CD_RUN ? "A: pause      B: reset" : cd_state == CD_PAUSE ? "A: go on      B: reset" : "Up / Down: set      A: start";
   default: return "";
@@ -1145,7 +1183,7 @@ static void draw_view(void) {
     draw_list();
     STATS->screen = SCR_CLOCK;
   } else {
-    if (view == VIEW_STOPWATCH) draw_stopwatch(1);
+    if (view == VIEW_STOPWATCH) { draw_stopwatch(1); draw_laps(); }
     else draw_countdown(1);
     ui_fill(0, 110, 240, 20, C_WHITE);
     center_small(118, view_hint(), C_GREY);
@@ -1166,36 +1204,7 @@ static void hint_again(void) {
 #define C_ORANGE RGB(31, 15, 0)
 
 struct lock_look { uint16_t bg, fg, dim; };
-static const struct lock_look look_dark = {C_DARK, 0x6318, C_DIM}, look_night = {C_BLACK, RGB(13, 0, 0), RGB(10, 0, 0)},
-                              look_light = {C_WHITE, C_BLACK, C_GREY};
-
-/* ms until the next ring (a snooze or the next alarm that is on); -1: none */
-static int64_t next_ring_ms(void) {
-  if (snooze_at >= 0) return snooze_at - clock_abs_ms();
-  unsigned m = 0, d = next_alarm(&m);
-  if (!d) return -1;
-  return (int64_t)d * 60000 - clock_tod_ms() % 60000u;
-}
-
-/* Sunrise: dark until 30 min before the next ring, then through red and
- * orange to a warm light; the digits turn dark once the light is bright. */
-#define SUNRISE_MS (30 * 60000)
-static unsigned sunrise_step(void) {             /* 0 (dark) .. 32 (the ring) */
-  int64_t t = next_ring_ms();
-  if (t < 0 || t >= SUNRISE_MS) return 0;
-  return (unsigned)(32 - t * 32 / SUNRISE_MS);
-}
-static unsigned lerp(unsigned a, unsigned b, unsigned k, unsigned n) { return (a * (n - k) + b * k) / n; }
-static struct lock_look sunrise_look(unsigned k) {
-  static const uint8_t key[3][3] = {{2, 2, 2}, {20, 5, 2}, {31, 25, 14}};   /* dark, red, warm light */
-  unsigned a = k < 16 ? 0 : 1, kk = k < 16 ? k : k - 16;
-  if (k >= 32) a = 1, kk = 16;
-  uint16_t bg = RGB(lerp(key[a][0], key[a + 1][0], kk, 16), lerp(key[a][1], key[a + 1][1], kk, 16), lerp(key[a][2], key[a + 1][2], kk, 16));
-  struct lock_look l = {bg, 0x6318, C_DIM};
-  if (k >= 20) { l.fg = RGB(8, 3, 1); l.dim = RGB(12, 6, 2); }
-  else if (k >= 8) { l.fg = RGB(31, 24, 18); l.dim = RGB(24, 14, 10); }
-  return l;
-}
+static const struct lock_look look_dark = {C_DARK, 0x6318, C_DIM}, look_light = {C_WHITE, C_BLACK, C_GREY};
 
 /* The lines under the time: the next alarm, a countdown (else a running stopwatch). */
 static void lock_lines(char *next, char *cd) {
@@ -1211,7 +1220,7 @@ static void lock_lines(char *next, char *cd) {
 }
 
 
-/* Dark, Night, Light, Sunrise: the time and two lines, at an offset. */
+/* Clock light / dark: the time (6.1: and the seconds) and two lines. */
 static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   char c[8], t[64], u[64];
   int pm;
@@ -1222,6 +1231,11 @@ static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   ui_fill(0, 0, 240, hint ? 140 : 160, k->bg);
   digits_draw(&digits_big, x, 36 + dy, c, k->fg, k->bg);
   if (save.set.time_format == FMT_12H) small_draw(x + w + 4, 68 + dy, pm ? "pm" : "am", k->dim);
+  if (save.set.seconds) {                          /* 6.1: the seconds, small, at the top right of the digits */
+    char ss[4];
+    fmt_2(ss, tod / 1000u % 60);
+    txt_draw(x + w + 4, 38 + dy, 0, 240, ss, 0, k->dim);
+  }
   int gap = info_font() == FONT_BIG ? 17 : info_font() == FONT_MEDIUM ? 14 : 13;
   unsigned f = info_fit(t, 236);
   font_draw(f, (240 - (int)line_width(f, t)) / 2 + dx, 96 + dy, t, info_color(k->dim, k->fg));
@@ -1247,7 +1261,16 @@ static void lock_big(const struct lock_look *k, int full) {
   } else {
     ui_fill(x, 0, 240 - x, 160, k->bg);
   }
-  if (save.set.time_format == FMT_12H) txt_draw(x, 8, x, 240, pm ? "pm" : "am", 0, k->dim);
+  if (save.set.seconds) {                          /* 6.1: the seconds in the column, and a bar filling in the minute */
+    char ss[4];
+    uint32_t s = clock_tod_ms() / 1000u % 60;
+    fmt_2(ss, s);
+    digits_draw(&digits_mid, x, 4, ss, k->fg, k->bg);
+    int bw = 240 - 8 - x;
+    ui_fill(x, 44, bw, 3, k->dim == C_GREY ? C_LIGHT : k->dim);
+    ui_fill(x, 44, bw * (int)(s + 1) / 60, 3, k->fg);
+    if (save.set.time_format == FMT_12H) small_draw(x + digits_width(&digits_mid, ss) + 4, 30, pm ? "pm" : "am", k->dim);
+  } else if (save.set.time_format == FMT_12H) txt_draw(x, 8, x, 240, pm ? "pm" : "am", 0, k->dim);
   lock_lines(t, u);
   unsigned m = 0;
   if (snooze_at >= 0) { small_draw(x, 52, "Snoozed", k->dim); fmt_hm(t, (unsigned)(snooze_at / 60000 % 1440)); }
@@ -1302,6 +1325,7 @@ static void lock_analog(const struct lock_look *k, int full) {
   if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, ay, (m % 720) / 12, 30 * ar / AN_R, 1, C_ORANGE);
   hand(AN_X, ay, (now % 720) / 12, 34 * ar / AN_R, 2, k->fg);
   hand(AN_X, ay, now % 60, 52 * ar / AN_R, 1, k->fg);
+  if (save.set.seconds) hand(AN_X, ay, clock_tod_ms() / 1000u % 60, 54 * ar / AN_R, 0, RGB(31, 6, 6));   /* 6.1: a thin red seconds hand */
   dot(AN_X, ay, 3, k->fg);
   lock_lines(t, u);
   info_center(info_font() == FONT_BIG ? 118 : info_font() == FONT_MEDIUM ? 121 : 124, t, info_color(k->dim, k->fg));
@@ -1315,13 +1339,13 @@ static void lock_screen(void) {
   unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_LIGHT;
   s->lock_screen = style;
   int redraw = 1;
-  uint32_t shown = ~0u, shown_min = ~0u, step = ~0u;
+  uint32_t shown = ~0u, shown_min = ~0u;
   for (;;) {
     if (redraw) {
       ui_begin();
       s->screen = SCR_LOCK;
       input_reset();
-      shown = shown_min = step = ~0u;
+      shown = shown_min = ~0u;
       redraw = 0;
     }
     frame();
@@ -1330,16 +1354,12 @@ static void lock_screen(void) {
     int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
-      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT ? look_light : look_dark;
+      struct lock_look k = style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT ? look_light : look_dark;
+      int every = timer_shown() || save.set.seconds;    /* (redrawn each second) */
       switch (style) {
-      case LOCK_BIG_LIGHT: if (min != shown_min || timer_shown()) lock_big(&k, min != shown_min); break;
+      case LOCK_BIG_LIGHT: if (min != shown_min || every) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG:
-      case LOCK_ANALOG_LIGHT: if (min != shown_min || timer_shown()) lock_analog(&k, min != shown_min); break;
-      case LOCK_SUNRISE: {
-        unsigned st = sunrise_step();
-        k = sunrise_look(st);
-        if (st != step) { step = st; full = 1; }
-      } /* fall through */
+      case LOCK_ANALOG_LIGHT: if (min != shown_min || every) lock_analog(&k, min != shown_min || save.set.seconds); break;
       default:
         lock_classic(&k, 0, 0, !full);
         if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
@@ -1398,6 +1418,7 @@ static void main_loop(void) {
     if (rel & KEY_B) b_armed = 0;
     if (rel & KEY_A) a_armed = 0;
     if (a_armed && (h & KEY_A) && input_held_for(KEY_A) >= HOLD) { a_armed = 0; a_hold = 1; }
+    if (p & KEY_SELECT) { settings_screen(); redraw = 1; continue; }   /* (6.1: in every view) */
     if (view == VIEW_CLOCK) {
       draw_clock(0);
       if (cd_state != CD_IDLE || sw_run) {
@@ -1405,8 +1426,11 @@ static void main_loop(void) {
         uint32_t t = cd_state != CD_IDLE ? cd_left_ms() / 1000 : sw_ms() / 1000;
         if (t != hs) { hs = t; draw_header(); }
       }
-      if (p & KEY_SELECT) { settings_screen(); redraw = 1; continue; }
-      if (p & KEY_START) { import_screen(); redraw = 1; continue; }
+      if (p & KEY_START) {                         /* 6.1: the selected alarm's page (as holding A); on New alarm: a new one */
+        if (main_sel == 0) { new_alarm(); redraw = 1; continue; }
+        a_armed = 0;
+        a_hold = 1;
+      }
       unsigned n = alarm_count(), old = main_sel;
       for (unsigned j = 0; j < 2; j++) {
         unsigned key = j ? KEY_DOWN : KEY_UP;
@@ -1443,13 +1467,15 @@ static void main_loop(void) {
       }
     } else if (view == VIEW_STOPWATCH) {
       draw_stopwatch(0);
+      /* 6.1: A starts / takes a lap time / goes on; B stops / resets */
       if (p & KEY_A) {
-        if (sw_run) { sw_acc += clock_run_ms() - sw_start; sw_run = 0; }
-        else { sw_start = clock_run_ms(); sw_run = 1; }
-        draw_stopwatch(1);
-        hint_again();
+        if (sw_run) { sw_laps[sw_lap_n % 3] = sw_ms(); sw_lap_n++; draw_laps(); }
+        else { sw_start = clock_run_ms(); sw_run = 1; draw_stopwatch(1); hint_again(); }
       }
-      if (b_tap && !sw_run) { sw_acc = 0; draw_stopwatch(1); hint_again(); }
+      if (p & KEY_B) {
+        if (sw_run) { sw_acc += clock_run_ms() - sw_start; sw_run = 0; draw_stopwatch(1); hint_again(); b_armed = 0; }
+      }
+      if (b_tap && !sw_run) { sw_acc = 0; sw_lap_n = 0; draw_stopwatch(1); draw_laps(); hint_again(); }
       STATS->stopwatch_ms = sw_ms();
     } else {
       draw_countdown(0);

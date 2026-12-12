@@ -142,6 +142,8 @@ def t_boot_clock(c):
     sv = newest_save(img, c.work)
     check('boot: the first start saves only that the cart clock was looked for (none here)', sv and sv[1]['rtc_probed'] == 1 and sv[1]['rtc'] == 0
           and sv[2] == [], str(sv and sv[1]))
+    check('boot: a new save: SuperFW digits, seconds on the lock screens (6.1)', sv and sv[1]['clock_font'] == 1 and sv[1]['seconds'] == 1
+          and sv[1]['layout'] == 2, str(sv and sv[1]))
 
 
 def t_rtc(c):
@@ -208,6 +210,22 @@ def t_correction(c):
     raw = (d['emu_frames'] - d['events'][len(set_time(10, 0)) - 1]['emu']) * 280896 / 16777216 * 1000
     gain = t - raw
     check('clock correction +60 s a day: +0.6 s in 864 s', 540 < gain < 660, f'{gain:.0f} ms')
+    # 6.1: changing it does not move the running time: the stopwatch (and a countdown, the time) go on without a jump
+    # (before, the new value was applied to the whole time since start: after 10 min, +60 s a day moved them 0.4 s)
+    img = c.card(save=common.save_bytes())
+    k = [set_time(10, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(600)}:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
+         '+10:A', 'w7:', '+20:DOWN:150', '+10:A', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
+    d = c.run(img, keys(*k), max_frames=frames(700))
+    sv = newest_save(img, c.work)
+    want = (d['events'][-1]['emu'] - d['events'][len(set_time(10, 0)) + 3]['emu']) / FPS * 1000
+    check('clock correction changed while the stopwatch runs: no jump', sv and sv[1]['correction'] >= 20 and abs(d['stopwatch_ms'] - want) < 60,
+          f"correction {sv and sv[1]['correction']}, stopwatch {d['stopwatch_ms']} vs {want:.0f} ms")
+    # with the cart's clock: the time comes from it at the start, the correction does not shift it, and a change does not either
+    env = {'RTC': str(1700000000 + 7 * 3600), 'TZ': 'UTC'}
+    img = c.card(save=common.save_bytes(rtc=1, correction=60))
+    d = c.run(img, keys('w20:', f'+{frames(120)}:'), model='everdrive', extra_env=env, max_frames=frames(130))
+    want = ((1700000000 + 7 * 3600) % 86400) * 1000 + d['emu_frames'] * 280896 / 16777216 * 1000
+    check('real-time clock with correction +60: the time from the cart clock (no shift)', abs(d['tod_ms'] - want) < 1500, f"{d['tod_ms']} vs {want:.0f}")
 
 
 def ring_run(c, img, sound_log=None, model='supercard', after='+600:A', extra=()):
@@ -299,12 +317,24 @@ def t_countdown(c):
 
 def t_stopwatch(c):
     img = c.card()
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(10)}:A', '+30:'), max_frames=frames(30))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(10)}:B', '+30:'), max_frames=frames(30))
     ms = d['stopwatch_ms']
     want = (d['events'][-2]['emu'] - d['events'][-3]['emu']) / FPS * 1000
-    check('stopwatch: 10 s', abs(ms - want) < 40, f'{ms} ms vs {want:.0f}')
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', '+60:A', '+20:B', '+20:'), max_frames=frames(30))
-    check('stopwatch: B resets', d['stopwatch_ms'] == 0)
+    check('stopwatch: 10 s (B stops)', abs(ms - want) < 40, f'{ms} ms vs {want:.0f}')
+    # 6.1: A while running takes a lap time (it goes on); four laps: the fourth replaces the first; B stops, B again resets
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', '+60:A', '+60:A', '+60:A', '+60:A', '+30:'), max_frames=frames(30))
+    want = (d['events'][-2]['emu'] - d['events'][-6]['emu']) / FPS * 1000
+    check('stopwatch: A takes lap times while it runs on', d['file_index'] == 4 and abs(d['bookmark_frame'] - want) < 40 and d['stopwatch_ms'] > want,
+          f"laps {d['file_index']} last {d['bookmark_frame']} vs {want:.0f}, running {d['stopwatch_ms']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', '+60:A', '+60:B', '+60:', ), max_frames=frames(30))
+    s1 = d['stopwatch_ms']
+    check('stopwatch: B stops it (the lap stays)', s1 > 0 and d['file_index'] == 1, f"{s1} ms laps {d['file_index']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:A', '+60:A', '+60:B', '+20:B', '+20:'), max_frames=frames(30))
+    check('stopwatch: B again resets it and the laps', d['stopwatch_ms'] == 0 and d['file_index'] == 0)
+    # 6.1: SELECT opens Settings in the stopwatch and the countdown too
+    for v, key in (('stopwatch', 'L'), ('countdown', 'R')):
+        d = c.run(img, keys(set_time(8, 0), 'w20:', f'+20:{key}', '+20:SELECT', 'w6:', '+20:'), max_frames=frames(30))
+        check(f'SELECT opens Settings from the {v}', d['screen'] == SCR['SETTINGS'], f"screen {d['screen']}")
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L', 'w21:', '+20:L', 'w22:', '+20:L', 'w20:', '+20:R', 'w22:', '+20:B:70', 'w20:', '+20:'),
               max_frames=frames(30))
     check('L / R switch the views, B held 1 s goes to the clock', d['screen'] == SCR['CLOCK'] and d['events_fired'] == len(d['events']))
@@ -320,7 +350,7 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
-LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock', 'Night', 'Sunrise']
+LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock']
 
 
 def t_lock_styles(c):
@@ -334,14 +364,15 @@ def t_lock_styles(c):
     sv = newest_save(img, c.work)
     check('Settings: Lock screen -> Analog clock dark, saved, used by L + R', sv and sv[1]['lock_style'] == 3 and d['lock_screen'] == 3 and d['screen'] == SCR['LOCK'],
           f"saved {sv and sv[1]} shown {d['lock_screen']}")
-    # (6.0: a save from before 6.0 with Drifting / Info panel shows Clock light; Night and Sunrise move up)
-    for old, new in ((5, 0), (6, 0), (7, 5), (8, 6)):
-        img = c.card(save=common.save_bytes(lock_style=old, layout=0, alarms=[(9 * 60, 1, '*wake')]))
+    # (a save from before 6.0 with Drifting / Info panel / Night / Sunrise, and one from 6.0 with Night / Sunrise: Clock light)
+    for old, new, lay in ((2, 2, 0), (5, 0, 1), (6, 0, 1), (4, 4, 1), (5, 0, 0), (6, 0, 0), (7, 0, 0), (8, 0, 0)):
+        img = c.card(save=common.save_bytes(lock_style=old, layout=lay, alarms=[(9 * 60, 1, '*wake')]))
         d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
-        check(f'lock screen: an older save\'s style {old} shows style {new}', d['lock_screen'] == new, f"style {d['lock_screen']}")
+        check(f'lock screen: an older save\'s ({"before 6.0" if lay == 0 else "6.0"}) style {old} shows style {new}', d['lock_screen'] == new, f"style {d['lock_screen']}")
     c.run(img, keys(set_time(8, 0), 'w20:', '+20:DOWN', '+10:A', '+30:'), max_frames=frames(20))     # (A: the alarm off, saved)
     sv = newest_save(img, c.work)
-    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 0, '')] and sv[1]['layout'] == 1, str(sv and sv[2]))
+    check('older save: the alarm with *wake (Motivation) becomes the default sound', sv and sv[2] == [(9 * 60, 0, '')] and sv[1]['layout'] == 2
+          and sv[1]['clock_font'] == 1, str(sv and sv[1:]))
     # every design: locked over minute changes (8:58 -> 9:00, Sunrise lights up),
     # with the countdown running; an alarm rings, A, back to the lock; START held 1 s unlocks
     for i, name in enumerate(LOCK_STYLES):
@@ -471,11 +502,11 @@ def t_long_names(c, m):
 
 
 def t_info_size(c):
-    """Settings > Display > Timer text size (2nd row) -> Big, saved; the countdown line on
+    """Settings > Display > Timer text size (3rd row) -> Big, saved; the countdown line on
     the clock in each size: taller text from Small to Medium to Big, all in the
     16 px header (nothing drawn on rows 16-19)."""
     img = c.card(save=common.save_bytes())
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN',
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+8:DOWN',
                         '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'), max_frames=frames(30))
     sv = newest_save(img, c.work)
     got = sv[1]['info_size'] if sv else None
@@ -520,24 +551,48 @@ def t_info_size(c):
     check('lock screen: countdown line Small < Medium < Big', ok, f'text rows {lk}')
 
 
+def to_import(files):
+    """Settings > Alarms > Countdown sound > the last row "Import sounds..." (after the
+    2 built-in sounds and `files` imported ones) > A: the card browser."""
+    return ['+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+10:A', 'w33:', '+20:DOWN', '+8:DOWN', '+10:A', 'w27:'] + ['+8:DOWN'] * (files + 2) + ['+10:A', 'w13:']
+
+
+BACK_FROM_IMPORT = ['+20:B', 'w27:', '+20:B', 'w33:', '+20:B', 'w6:', '+20:B', 'w20:']
+
+
 def t_import(c, m, model='supercard'):
     img = c.card(root=[m['mp3']], folders={'/Music/Alarms': [m['mp3']]})
     # START: the browser at the root (the folders gbatime (made at the first start) and Music, then the file); A on the file imports it
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+20:'),
+    d = c.run(img, keys(set_time(8, 0), 'w20:', *to_import(0), '+20:DOWN', '+10:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', *BACK_FROM_IMPORT, '+20:'),
               model=model, max_frames=frames(40))
     got = common.card_read(img, '/gbatime/' + m['mp3'].name, c.work)
     check(f'import ({model}): copied into /gbatime, the same bytes', d['imports_ok'] == 1 and got == m['mp3'].read_bytes(),
           f"ok {d['imports_ok']} failed {d['imports_failed']} bytes {len(got or b'')}")
     # again (the root now lists gbatime, Music, the file): "It is in gbatime already" -> Replace it
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:DOWN', '+10:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', '+20:'),
+    d = c.run(img, keys(set_time(8, 0), 'w20:', *to_import(1), '+20:DOWN', '+10:DOWN', '+10:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', '+20:'),
               model=model, max_frames=frames(40))
     check(f'import ({model}): a second time asks, Replace copies again', d['imports_ok'] == 1, f"ok {d['imports_ok']}")
     if model != 'supercard':
         return
     # from a folder (A on "Music", A on "Alarms", A on the file)
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', '+20:A', '+20:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', '+20:'),
+    d = c.run(img, keys(set_time(8, 0), 'w20:', *to_import(1), '+20:DOWN', '+10:A', '+20:A', '+20:A', 'w7:', '+20:UP', '+10:A', 'w10:', '+30:A', '+20:'),
               max_frames=frames(40))
     check('import: from a folder', d['imports_ok'] == 1)
+
+
+def t_v61(c, m):
+    """6.1: the sound list (2 built-ins, the imported files, "Import sounds..."); START
+    on an alarm opens its page; Settings > Display > Display seconds Off, saved."""
+    img = c.card(gbatime=[m['mp3']], save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+10:A', 'w33:', '+20:DOWN', '+8:DOWN', '+10:A', 'w27:', '+20:'),
+              max_frames=frames(30))
+    check('sound list: Motivation, Morning, 1 file, Import sounds... (4 rows)', d['screen'] == SCR['SOUND'] and d['count'] == 4, f"screen {d['screen']} rows {d['count']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w23:', '+20:B', 'w20:', '+20:DOWN', '+10:START', 'w26:', '+20:'), max_frames=frames(30))
+    check('START on New alarm: the time editor; START on an alarm: its page', d['screen'] == SCR['ALARM'], f"screen {d['screen']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+10:A', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'),
+              max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    check('Display seconds: Off, saved', sv and sv[1]['seconds'] == 0, f"saved {sv and sv[1]['seconds']}")
 
 
 def t_alarm_edit(c, m):
@@ -609,7 +664,7 @@ def t_no_drift_in_menus(c):
     if not big.exists():
         ffmpeg('-f', 'lavfi', '-i', 'anoisesrc=d=300:c=pink:r=44100:a=0.3', '-ac', '2', '-c:a', 'libmp3lame', '-b:a', '320k', str(big))
     img = c.card(root=[big])
-    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:START', 'w13:', '+20:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', '+20:B', 'w20:', '+30:'), max_frames=frames(400))
+    d = c.run(img, keys(set_time(8, 0), 'w20:', *to_import(0), '+20:DOWN', '+10:A', 'w10:', '+30:A', 'w13:', *BACK_FROM_IMPORT, '+30:'), max_frames=frames(400))
     t = d['tod_ms'] - 8 * 3600 * 1000
     want = (d['emu_frames'] - d['events'][set_time(8, 0).__len__() - 1]['emu']) * 280896 / 16777216 * 1000
     check('import of 12 MB: copied; the clock keeps time meanwhile', d['imports_ok'] == 1 and abs(t - want) < 60,
@@ -633,7 +688,7 @@ def main():
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
-             ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)),
+             ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
         if a.only and name not in a.only.split(','):
