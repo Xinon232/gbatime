@@ -23,14 +23,12 @@ static unsigned boost_level = 2;
 void sound_boost(unsigned level) { boost_level = level < BOOST_LEVELS ? level : 2; }
 #define GAIN ((int)boost_gains[boost_level])
 
-/* the built-in alarm (default_alarm.S): 9-bit halves a[], then b[], 32768 Hz */
-extern const int8_t default_alarm[];
-extern const uint32_t default_alarm_len;
-
-/* the built-in music (default_alarm.S) */
+/* the built-in music (default_alarm.S). 6.0: Motivation ("", the default;
+ * saves from before may say "*wake") and Morning; the old synthesized alarm
+ * is gone, Motivation also plays when a file cannot. */
 extern const uint8_t music_morning[], music_morning_end[], music_wake[], music_wake_end[];
-const char *const sound_builtin[SOUND_BUILTINS] = {"", "*morning", "*wake"};
-static const char *const builtin_titles[SOUND_BUILTINS] = {"Built-in alarm", "Good Morning (music)", "Motivation To Wake Up (music)"};
+const char *const sound_builtin[SOUND_BUILTINS] = {"", "*morning"};
+static const char *const builtin_titles[SOUND_BUILTINS] = {"Motivation (music)", "Morning (music)"};
 
 const char *sound_title(const char *name) {
   for (unsigned i = 0; i < SOUND_BUILTINS; i++)
@@ -66,7 +64,7 @@ void helix_free(void *p) { (void)p; }
 
 /* ---- state ---- */
 static unsigned kind, reload, have_block, discard;
-static uint32_t wr_abs, def_pos;
+static uint32_t wr_abs;
 static int32_t err9;
 static HMP3Decoder dec;
 static struct song_rs rs;
@@ -119,21 +117,6 @@ static int rewind_file(void) {
   return 0;
 }
 
-/* The built-in alarm's 9-bit samples (halves a, b) with the gain and the
- * limiter, to 9 bits again, noise shaped: returns the error carried on
- * (ARM in IWRAM: ten times faster than from ROM). */
-IWRAM_CODE static int32_t boost9(const int8_t *a, const int8_t *b, unsigned n, int8_t *oa, int8_t *ob, int g, int32_t e) {
-  for (unsigned i = 0; i < n; i++) {
-    int y = boost_apply(((int)a[i] + b[i]) * 128, g) + e;
-    if (y > 32511) y = 32511;
-    else if (y < -32768) y = -32768;
-    int q = (y + 64) >> 7;
-    e = y - (q << 7);
-    oa[i] = (int8_t)(q >> 1);
-    ob[i] = (int8_t)(q - (q >> 1));
-  }
-  return e;
-}
 
 /* One piece: 1, 0 at the end, -1 an error. */
 static int decode_one(void);
@@ -149,20 +132,6 @@ static int decode_step(void) {
 static int decode_one(void) {
   volatile struct gbv_stats *s = STATS;
   unsigned n = 0;
-  if (kind == SND_DEFAULT) {
-    uint32_t len = default_alarm_len;
-    n = len - def_pos < 1024u ? len - def_pos : 1024u;
-    if (!n) return 0;
-    const int8_t *a = default_alarm + def_pos, *b = default_alarm + len + def_pos;
-    if (gain != 256) {                               /* the 9-bit samples through the boost (noise shaped again) */
-      err9 = boost9(a, b, n, oa, ob, gain, err9);
-      a = oa;
-      b = ob;
-    }
-    audio_push(a, b, n, wr_abs += n);
-    def_pos += n;
-    return 1;
-  }
   if (kind == SND_GAC) {
     if (!have_block) {
       uint8_t *b;
@@ -211,16 +180,30 @@ static void close_file(void) {
   huffTablePtr = huffTable;
 }
 
+static int fell_back;                  /* the file could not play: Motivation instead */
+static int start_rom(const uint8_t *a, const uint8_t *b) {
+  if (!mp3_header(a, &rom_first)) return 0;
+  rom_start = rom_p = a;
+  rom_end = b;
+  memcpy(huff, huffTable, HUFF_BYTES);
+  huffTablePtr = huff;
+  kind = SND_MP3;
+  reload = 512;
+  iwov_use(IWOV_MP3);
+  decoder_start();
+  return 1;
+}
 static void use_default(void) {
+  int was_wake = rom_start == music_wake;
   close_file();
   audio_stop();
   wr_abs = 0;
   audio_reset(0);
   R16(0x04000088) = 0x0200;
-  kind = SND_DEFAULT;
+  kind = SND_NONE;
   gain = GAIN;
-  reload = 512;
-  def_pos = 0;
+  fell_back = 1;
+  if (!was_wake) start_rom(music_wake, music_wake_end);   /* (Motivation itself failing: silence, no loop) */
   STATS->snd_kind = kind;
 }
 
@@ -233,8 +216,7 @@ static void sound_pump_one(void) {
   else if (r < 0) { STATS->snd_errors++; use_default(); }
   else {
     STATS->ring_loops++;
-    if (kind == SND_DEFAULT) def_pos = 0;
-    else if (++loops_empty > 2 || rewind_file() < 0) { STATS->snd_errors++; use_default(); }
+    if (++loops_empty > 2 || rewind_file() < 0) { STATS->snd_errors++; use_default(); }
   }
   if (!audio_running() && audio_queued() >= FILL_TARGET - 1024) audio_start(reload);   /* (a full buffer first: an MP3 frame takes 1.4 refreshes) */
 }
@@ -264,22 +246,11 @@ unsigned sound_start(const char *name) {
   kind = SND_NONE;
   gain = GAIN;
   rom_start = 0;
+  fell_back = 0;
   unsigned k = name && name[0] && name[0] != '*' ? sf_kind_of(name) : SONG_NONE;
-  if (name && name[0] == '*') {                     /* built-in music */
-    const uint8_t *a = 0, *b = 0;
-    if (!strcmp(name, sound_builtin[1])) { a = music_morning; b = music_morning_end; }
-    if (!strcmp(name, sound_builtin[2])) { a = music_wake; b = music_wake_end; }
-    if (a && mp3_header(a, &rom_first)) {
-      rom_start = rom_p = a;
-      rom_end = b;
-      memcpy(huff, huffTable, HUFF_BYTES);
-      huffTablePtr = huff;
-      kind = SND_MP3;
-      reload = 512;
-      iwov_use(IWOV_MP3);
-      decoder_start();
-    }
-  }
+  if (!name || !name[0] || name[0] == '*')            /* built-in music: Morning, else Motivation */
+    start_rom(name && !strcmp(name, sound_builtin[1]) ? music_morning : music_wake,
+              name && !strcmp(name, sound_builtin[1]) ? music_morning_end : music_wake_end);
   if (k != SONG_NONE && strlen(name) < SOUND_NAME) {
     strcpy(path, ROOT "/");
     strcat(path, name);
@@ -307,7 +278,7 @@ unsigned sound_start(const char *name) {
   STATS->snd_kind = kind;
   R16(0x04000088) = (uint16_t)(reload == 380 ? 0x4200 : 0x0200);
   sound_pump();
-  return kind;
+  return fell_back ? SND_DEFAULT : kind;
 }
 
 void sound_stop(void) {

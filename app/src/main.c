@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "5.2"
+#define VERSION "6.0"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -127,20 +127,81 @@ static uint16_t mix(uint16_t fg, uint16_t bg, unsigned a) {
 
 static unsigned dig_of(char c) { return c == ':' ? 10 : (unsigned)(c - '0'); }
 
+/* 6.0 Settings, Clock font: SuperFW. The UI font's digits, enlarged by whole
+ * pixels to about the height of the Inter digits they replace (same layout:
+ * centred in that height), all digits as wide as the widest. */
+static struct { int ready; uint16_t cols[11][16]; uint8_t adv[11], w[11]; uint8_t top, h, dw; } sfw;
+static void sfw_init(void) {
+  if (sfw.ready) return;
+  unsigned lo = 16, hi = 0;
+  sfw.dw = 0;
+  for (unsigned g = 0; g < 11; g++) {
+    char c[2] = {g == 10 ? ':' : (char)('0' + g), 0};
+    unsigned n = txt_columns(c, 0, 16, sfw.cols[g]), w = 0;
+    for (unsigned i = 0; i < 16; i++)
+      for (unsigned j = 0; j < 16; j++)
+        if (sfw.cols[g][i] >> j & 1) { if (j < lo) lo = j; if (j > hi) hi = j; if (i + 1 > w) w = i + 1; }
+    sfw.adv[g] = (uint8_t)n;
+    sfw.w[g] = (uint8_t)w;
+    if (g < 10 && w > sfw.dw) sfw.dw = (uint8_t)w;
+  }
+  sfw.top = (uint8_t)lo;
+  sfw.h = (uint8_t)(hi >= lo ? hi - lo + 1 : 1);
+  sfw.ready = 1;
+}
+static int sfw_on(void) { return save.set.clock_font == 1; }
+static unsigned sfw_scale(const struct digit_font *f) {
+  sfw_init();
+  unsigned k = (f->height + sfw.h / 2) / sfw.h;
+  return k ? k : 1;
+}
+static int dig_w(const struct digit_font *f, char c) {
+  if (!sfw_on()) return f->width[dig_of(c)];
+  unsigned k = sfw_scale(f), g = dig_of(c);
+  return (int)(k * (g == 10 ? sfw.w[10] + 2u : sfw.dw + 1u));      /* one (enlarged) pixel apart; the colon two */
+}
+
 static int digits_width(const struct digit_font *f, const char *s) {
   int w = 0;
-  for (; *s; s++) w += f->width[dig_of(*s)];
+  for (; *s; s++) w += dig_w(f, *s);
   return w;
 }
 
 /* The width of the first n characters. */
 static int digits_prefix(const struct digit_font *f, const char *s, unsigned n) {
   int w = 0;
-  for (unsigned i = 0; i < n && s[i]; i++) w += f->width[dig_of(s[i])];
+  for (unsigned i = 0; i < n && s[i]; i++) w += dig_w(f, s[i]);
   return w;
 }
 
+static void sfw_draw(const struct digit_font *f, int x, int y, const char *s, uint16_t fg, uint16_t bg) {
+  unsigned k = sfw_scale(f);
+  uint8_t cf = (uint8_t)scr_color(fg), cb = (uint8_t)scr_color(bg);
+  int y0 = y + ((int)f->height - (int)(sfw.h * k)) / 2;
+  ui_fill(x, y, digits_width(f, s), f->height, bg);
+  scr_dirty(y, y + (int)f->height);
+  for (; *s; s++) {
+    unsigned g = dig_of(*s);
+    int cw = dig_w(f, *s);
+    int gx = x + (cw - (int)(sfw.w[g] * k)) / 2;               /* centred in its advance */
+    for (unsigned i = 0; i < sfw.w[g]; i++)
+      for (unsigned j = 0; j < sfw.h; j++) {
+        if (!(sfw.cols[g][i] >> (sfw.top + j) & 1)) continue;
+        for (unsigned b = 0; b < k; b++) {
+          int yy = y0 + (int)(j * k + b);
+          if (yy < 0 || yy >= 160) continue;
+          int xx = gx + (int)(i * k);
+          for (unsigned a = 0; a < k; a++)
+            if (xx + (int)a >= 0 && xx + (int)a < 240) scr[yy * 240 + xx + (int)a] = cf;
+        }
+      }
+    x += cw;
+  }
+  (void)cb;
+}
+
 static void digits_draw(const struct digit_font *f, int x, int y, const char *s, uint16_t fg, uint16_t bg) {
+  if (sfw_on()) { sfw_draw(f, x, y, s, fg, bg); return; }
   uint8_t pal[16];
   for (unsigned a = 0; a < 16; a++) pal[a] = (uint8_t)scr_color(mix(fg, bg, a));
   scr_dirty(y, y + (int)f->height);
@@ -421,7 +482,9 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
   }
 }
 
-/* ---- 5.1: the cart's real-time clock (Secret Settings; Off by default) ---- */
+/* ---- the cart's real-time clock (Settings, General). 6.0: looked for once at
+ * the first start; when it answers, the time comes from it at every start and
+ * Set time is gone (the flashcart's menu sets the clock). ---- */
 /* Reads it and sets the clock from it: RTC_OK, RTC_NONE or RTC_NOT_SET. */
 /* The SuperCard has no clock, and keeps its RAM copy of the ROM writable: the
  * clock's port (0x080000C4..C9) would be written into the app itself. */
@@ -437,100 +500,9 @@ static int rtc_sync(void) {
   clock_was_set();
   return RTC_OK;
 }
-/* 5.2: the date, for a cart clock that has none (never set, or its battery
- * ran out): day.month.year, 2000..2099. Up / Down change, Left / Right move,
- * A confirms (no cancel: the clock needs one). */
-static unsigned month_days(unsigned y, unsigned m) {
-  static const uint8_t n[12] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
-  return m == 2 && y % 4 == 0 ? 29u : n[m - 1];      /* (2000..2099: every fourth year) */
-}
-static void date_edit(struct rtc_time *t) {
-  unsigned field = 0;
-  int redraw = 1, dirty = 1;
-  uint32_t rep[2] = {0, 0};
-  for (;;) {
-    if (redraw) {
-      ui_begin();
-      ui_header("Set the date", "");
-      ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
-      center_text(22, "What is the date?", C_GREY);
-      center_small(92, "day . month . year", C_GREY);
-      center_small(106, "For the cart's clock (gbaplanner", C_GREY);
-      center_small(116, "takes today's date from it too).", C_GREY);
-      center_small(132, "Up / Down: change   Left / Right: move", C_GREY);
-      center_small(146, "A: OK", C_GREY);
-      STATS->screen = SCR_SETDATE;
-      input_reset();
-      redraw = 0;
-      dirty = 1;
-    }
-    if (dirty) {
-      dirty = 0;
-      const struct digit_font *f = &digits_mid;
-      char p[3][6];
-      char *e = fmt_u(p[0], t->day);
-      if (t->day < 10) { p[0][1] = p[0][0]; p[0][0] = '0'; e = p[0] + 2; }
-      *e = 0;
-      e = fmt_u(p[1], t->month);
-      if (t->month < 10) { p[1][1] = p[1][0]; p[1][0] = '0'; e = p[1] + 2; }
-      *e = 0;
-      *fmt_u(p[2], t->year) = 0;
-      const int gap = 12;
-      int w[3], total = 2 * gap;
-      for (int i = 0; i < 3; i++) total += w[i] = digits_width(f, p[i]);
-      int x = (240 - total) / 2, y = 48;
-      ui_fill(0, 44, 240, 44, C_WHITE);
-      for (int i = 0; i < 3; i++) {
-        digits_draw(f, x, y, p[i], C_BLACK, C_WHITE);
-        if (i == (int)field) ui_fill(x + 2, y + f->height + 4, w[i] - 4, 4, C_BLUE);
-        x += w[i];
-        if (i < 2) ui_fill(x + gap / 2 - 2, y + f->height - 4, 4, 4, C_BLACK);
-        x += gap;
-      }
-      STATS->sel = field;
-    }
-    frame();
-    if (app_tick()) { redraw = 1; continue; }
-    unsigned k = input_frame(), held = input_held;
-    if (k & KEY_A) return;
-    if (k & KEY_LEFT) { field = (field + 2) % 3; dirty = 1; }
-    if (k & KEY_RIGHT) { field = (field + 1) % 3; dirty = 1; }
-    for (unsigned j = 0; j < 2; j++) {
-      unsigned key = j ? KEY_DOWN : KEY_UP;
-      int step = 0;
-      if (k & key) { step = 1; rep[j] = vblank_count + REPEAT_FIRST; }
-      else if ((held & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
-      if (!step) continue;
-      int up = !j;
-      if (field == 0) { unsigned n = month_days(t->year, t->month); t->day = (uint8_t)(up ? t->day % n + 1 : (t->day + n - 2) % n + 1); }
-      else if (field == 1) t->month = (uint8_t)(up ? t->month % 12 + 1 : (t->month + 10) % 12 + 1);
-      else t->year = (uint16_t)(up ? (t->year == 2099 ? 2000 : t->year + 1) : (t->year == 2000 ? 2099 : t->year - 1));
-      if (t->day > month_days(t->year, t->month)) t->day = (uint8_t)month_days(t->year, t->month);
-      dirty = 1;
-    }
-  }
-}
-
-/* The time just set goes to the cart's clock too. Its date stays; a clock
- * that has none (5.2) asks for the date first. */
-static void rtc_store(void) {
-  struct rtc_time t;
-  if (!rtc_allowed()) return;
-  int r = rtc_read(&t);
-  if (r == RTC_NONE) return;                        /* (nothing answers: nothing to write to) */
-  if (r != RTC_OK) {
-    t = (struct rtc_time){2026, 1, 1, 0, 0, 0};
-    date_edit(&t);
-  }
-  uint32_t tod = clock_tod_ms() / 1000u;
-  t.hour = (uint8_t)(tod / 3600u);
-  t.minute = (uint8_t)(tod / 60u % 60u);
-  t.second = (uint8_t)(tod % 60u);
-  if (!rtc_write(&t)) STATS->rtc_writes++;
-}
 static const char *rtc_problem(int r) {
-  return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet the time and the date:\nthey are stored in the clock." :
-                            "This cart has no real-time\nclock that answers. Turn it\nOff in Secret Settings, or\ncheck the cart's own RTC\nsetting.";
+  return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet it in the flashcart's\nmenu." :
+                            "No real-time clock answers.\nCheck the clock setting in the\nflashcart's menu.";
 }
 
 static void set_time(int first) {
@@ -538,7 +510,6 @@ static void set_time(int first) {
   if (!time_edit(first ? "Set the time" : "Set time", first ? "What time is it?" : 0, &m, SCR_SETTIME, first)) return;
   clock_set(m * 60000u);
   clock_was_set();
-  if (save.set.rtc) rtc_store();
 }
 
 /* ---- the sound picker ---- */
@@ -799,31 +770,44 @@ static void import_screen(void) {
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_DRIFT, LOCK_INFO, LOCK_NIGHT, LOCK_SUNRISE, LOCK_STYLES };
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_NIGHT, LOCK_SUNRISE, LOCK_STYLES };
 /* (pairs in light and dark are named alike) */
 static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock",
-                                                    "Drifting clock", "Info panel", "Night (dim red)", "Sunrise (wake-up light)"};
+                                                    "Night (dim red)", "Sunrise (wake-up light)"};
 static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big clock",
-                                                    "Drifting", "Info panel", "Night", "Sunrise"};
+                                                    "Night", "Sunrise"};
 
 /* ---- settings ---- */
-enum { SET_TIME, SET_FORMAT, SET_SNOOZE, SET_VOLUME, SET_CDSOUND, SET_LOCK, SET_INFO, SET_CORR, SET_ABOUT, SET_COUNT };
+/* 6.0: in categories, like gbaplanner. On top: Set time (only while the
+ * real-time clock is Off: with it On the flashcart sets the time), then the
+ * pages General, Alarms, Display, and About. */
+enum { I_TIME, I_GENERAL, I_ALARMS, I_DISPLAY, I_ABOUT, I_RTC, I_FORMAT, I_FONT, I_CORR, I_SNOOZE, I_VOLUME, I_CDSOUND, I_LOCK, I_INFO };
+static const uint8_t page_general[] = {I_RTC, I_FORMAT, I_FONT, I_CORR};
+static const uint8_t page_alarms[] = {I_SNOOZE, I_VOLUME, I_CDSOUND};
+static const uint8_t page_display[] = {I_LOCK, I_INFO};
 static const char *const info_names[3] = {"Small", "Medium", "Big"};
+static const char *const font_names[2] = {"Inter", "SuperFW"};
 /* Volume boost: 1 + level in the save (0: not set, +6 dB) */
 static unsigned boost_level(void) { return save.set.boost >= 1 && save.set.boost <= 4 ? save.set.boost - 1u : 2u; }
 static const char *const boost_names[4] = {"Off", "+3 dB", "+6 dB", "+9 dB"};
+static const uint8_t *set_items;      /* the page shown (settings_row) */
 static void settings_row(const struct list *l, unsigned i, struct row *o) {
   (void)l;
   char *t = o->text;
-  switch (i) {
-  case SET_TIME: fmt_s(t, "Set time"); fmt_hm(o->right, now_minute()); break;
-  case SET_FORMAT: fmt_s(t, save.set.time_format == FMT_12H ? "Time format: 6:56 pm" : "Time format: 18:56"); break;
-  case SET_SNOOZE: t = fmt_s(t, "Snooze: "); t = fmt_u(t, snooze_minutes[save.set.snooze]); fmt_s(t, " min"); break;
-  case SET_VOLUME: t = fmt_s(t, "Volume boost: "); fmt_s(t, boost_names[boost_level()]); break;
-  case SET_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
-  case SET_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
-  case SET_INFO: t = fmt_s(t, "Timer text size: "); fmt_s(t, info_names[save.set.info_size < 3 ? save.set.info_size : 0]); break;
-  case SET_CORR: {
+  switch (set_items[i]) {
+  case I_TIME: fmt_s(t, "Set time"); fmt_hm(o->right, now_minute()); break;
+  case I_GENERAL: fmt_s(t, "General"); fmt_s(o->right, ">"); break;
+  case I_ALARMS: fmt_s(t, "Alarms"); fmt_s(o->right, ">"); break;
+  case I_DISPLAY: fmt_s(t, "Display"); fmt_s(o->right, ">"); break;
+  case I_RTC: fmt_s(t, save.set.rtc ? "Real-time clock: On" : "Real-time clock: Off"); break;
+  case I_FORMAT: fmt_s(t, save.set.time_format == FMT_12H ? "Time format: 6:56 pm" : "Time format: 18:56"); break;
+  case I_FONT: t = fmt_s(t, "Clock font: "); fmt_s(t, font_names[save.set.clock_font ? 1 : 0]); break;
+  case I_SNOOZE: t = fmt_s(t, "Snooze: "); t = fmt_u(t, snooze_minutes[save.set.snooze]); fmt_s(t, " min"); break;
+  case I_VOLUME: t = fmt_s(t, "Volume boost: "); fmt_s(t, boost_names[boost_level()]); break;
+  case I_CDSOUND: t = fmt_s(t, "Countdown sound: "); strncpy(t, sound_title(save.countdown_sound), 200); break;
+  case I_LOCK: t = fmt_s(t, "Lock screen: "); fmt_s(t, lock_short[save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0]); break;
+  case I_INFO: t = fmt_s(t, "Timer text size: "); fmt_s(t, info_names[save.set.info_size < 3 ? save.set.info_size : 0]); break;
+  case I_CORR: {
     int c = save.set.correction;
     t = fmt_s(t, "Clock correction: ");
     if (c > 0) *t++ = '+';
@@ -836,8 +820,8 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   }
 }
 
-static const char *const about_titles[5] = {"About", "Controls", "Controls", "Sounds and the card", "Secret Settings"};
-static const char *const about_lines[5][9] = {
+static const char *const about_titles[4] = {"About", "Controls", "Controls", "Sounds and the time"};
+static const char *const about_lines[4][9] = {
     {"gbatime " VERSION, "An alarm clock for the GBA.", "Halim Jarrar, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#Built-in sounds: CC0 (manual).",
      "#MP3: Helix (RealNetworks RPSL).", "#SD card: gbaSD and FatFs.", "#Fonts: SuperFW, 5x7.", "#Keep the GBA switched on."},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: import, SELECT: settings", "L / R: stopwatch, countdown",
@@ -845,91 +829,83 @@ static const char *const about_lines[5][9] = {
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / stop, B: reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", ""},
     {"#Sounds", "Put .mp3 or .gac files on the", "card. START on the clock copies", "one into the folder gbatime.",
-     "#The time", "The GBA forgets the time when it", "is switched off: set it at start.", "A fast or slow GBA: Clock", "correction in Settings."},
-    {"Press A to open", "Secret Settings.", "#Real-time clock", "For carts with a clock (not", "all flashcarts have one): the", "time is read at start.", "", "", ""},
+     "#The time", "Carts with a clock: the time", "comes from it (Settings,", "General). Others: set it at", "every start."},
 };
 
-/* Secret Settings (A on the last About page): Real-time clock Off / On. */
-static void secret_row(const struct list *l, unsigned i, struct row *o) {
-  (void)l; (void)i;
-  fmt_s(o->text, save.set.rtc ? "Real-time clock: On" : "Real-time clock: Off");
-}
-static void secret_screen(void) {
-  struct list l = {.title = "Secret Settings", .count = 1, .exits = KEY_A | KEY_B | KEY_SELECT, .screen = SCR_SECRET, .row = secret_row};
-  for (;;) {
-    ui_begin();
-    if (list_run(&l) != KEY_A) return;
-    save.set.rtc ^= 1;
+/* Real-time clock Off -> On: the clock is read at once; it stays Off when
+ * none answers (or it has not been set). */
+static void rtc_turn_on(void) {
+  int r = rtc_sync();
+  if (r == RTC_OK) {
+    save.set.rtc = 1;
     save_now();
-    if (save.set.rtc) {                               /* the clock now: found, or why not */
-      int r = rtc_sync();
-      if (r == RTC_OK) {
-        static char t[80];
-        char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
-        fmt_hm(o, now_minute());
-        wait_ok("Real-time clock", t);
-      } else {
-        wait_ok("Real-time clock", rtc_problem(r));
-        if (r == RTC_NOT_SET) set_time(0);            /* 5.2: then the time and the date go to the clock */
-      }
-    }
+    static char t[80];
+    char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
+    fmt_hm(o, now_minute());
+    wait_ok("Real-time clock", t);
+  } else {
+    static char t[200];
+    char *o = fmt_s(t, rtc_problem(r));
+    fmt_s(o, "\nReal-time clock stays Off.");
+    wait_ok("Real-time clock", t);
   }
 }
 
-static void settings_screen(void) {
-  struct list l = {.title = "Settings", .count = SET_COUNT, .exits = KEY_A | KEY_B | KEY_SELECT | KEY_LEFT | KEY_RIGHT,
-                   .screen = SCR_SETTINGS, .row = settings_row};
+static void set_choose(const char *title, const char *const *opts, unsigned n, uint8_t *v) {
+  int c = ui_choose(title, opts, n, *v < n ? *v : 0, SCR_CHOICE);
+  if (c >= 0 && (unsigned)c != *v) { *v = (uint8_t)c; save_now(); }
+}
+
+static void set_boost(unsigned v) {
+  save.set.boost = (uint8_t)(v + 1);
+  sound_boost(v);
+  save_now();
+}
+
+/* One page of Settings: items[n] (the top page: built each time, Set time
+ * comes and goes with the real-time clock). */
+static void settings_page(const char *title, const uint8_t *items, unsigned n, unsigned screen) {
+  struct list l = {.title = title, .count = n, .exits = KEY_A | KEY_B | KEY_SELECT | KEY_LEFT | KEY_RIGHT, .screen = screen, .row = settings_row};
+  uint8_t top[5];
   for (;;) {
+    if (!items) {                                     /* the top page */
+      unsigned k = 0;
+      if (!save.set.rtc) top[k++] = I_TIME;
+      top[k++] = I_GENERAL; top[k++] = I_ALARMS; top[k++] = I_DISPLAY; top[k++] = I_ABOUT;
+      if (l.count && k != l.count) l.sel = k > l.count ? l.sel + 1 : l.sel ? l.sel - 1 : 0;   /* (the same row stays selected) */
+      l.count = k;
+      set_items = top;
+    } else set_items = items;
     ui_begin();
-    unsigned k = list_run(&l);
-    if (k == KEY_LEFT || k == KEY_RIGHT) {
-      if (l.sel == SET_VOLUME) {                      /* changed right on the row: Left / Right */
-        unsigned v = (boost_level() + (k == KEY_RIGHT ? 1u : 3u)) % 4u;
-        save.set.boost = (uint8_t)(v + 1);
-        sound_boost(v);
-        save_now();
-      }
+    unsigned key = list_run(&l);
+    unsigned it = set_items[l.sel];
+    if (key == KEY_LEFT || key == KEY_RIGHT) {
+      if (it == I_VOLUME) set_boost((boost_level() + (key == KEY_RIGHT ? 1u : 3u)) % 4u);   /* changed right on the row */
       continue;
     }
-    if (k != KEY_A) return;
-    switch (l.sel) {
-    case SET_VOLUME: {                                 /* A: the next level (Off after +9) */
-      unsigned v = (boost_level() + 1u) % 4u;
-      save.set.boost = (uint8_t)(v + 1);
-      sound_boost(v);
-      save_now();
+    if (key != KEY_A) return;
+    switch (it) {
+    case I_GENERAL: settings_page("General", page_general, sizeof page_general, SCR_SET_GENERAL); break;
+    case I_ALARMS: settings_page("Alarms", page_alarms, sizeof page_alarms, SCR_SET_ALARMS); break;
+    case I_DISPLAY: settings_page("Display", page_display, sizeof page_display, SCR_SET_DISPLAY); break;
+    case I_VOLUME: set_boost((boost_level() + 1u) % 4u); break;   /* A: the next level (Off after +9) */
+    case I_TIME: set_time(0); break;
+    case I_RTC:
+      if (save.set.rtc) { save.set.rtc = 0; save_now(); }     /* Off: Set time is back */
+      else rtc_turn_on();
+      break;
+    case I_FORMAT: { static const char *const opts[2] = {"18:56", "6:56 pm"}; set_choose("Time format", opts, 2, &save.set.time_format); break; }
+    case I_FONT: set_choose("Clock font", font_names, 2, &save.set.clock_font); break;
+    case I_SNOOZE: { static const char *const opts[3] = {"5 min", "9 min", "10 min"}; set_choose("Snooze", opts, 3, &save.set.snooze); break; }
+    case I_CDSOUND: {
+      char nm[SOUND_NAME];
+      strcpy(nm, save.countdown_sound);
+      if (pick_sound("Countdown sound", nm) && strcmp(nm, save.countdown_sound)) { strcpy(save.countdown_sound, nm); save_now(); }
       break;
     }
-    case SET_TIME: set_time(0); break;
-    case SET_FORMAT: {
-      static const char *const opts[2] = {"18:56", "6:56 pm"};
-      int c = ui_choose("Time format", opts, 2, save.set.time_format, SCR_CHOICE);
-      if (c >= 0 && (unsigned)c != save.set.time_format) { save.set.time_format = (uint8_t)c; save_now(); }
-      break;
-    }
-    case SET_SNOOZE: {
-      static const char *const opts[3] = {"5 min", "9 min", "10 min"};
-      int c = ui_choose("Snooze", opts, 3, save.set.snooze, SCR_CHOICE);
-      if (c >= 0 && (unsigned)c != save.set.snooze) { save.set.snooze = (uint8_t)c; save_now(); }
-      break;
-    }
-    case SET_CDSOUND: {
-      char n[SOUND_NAME];
-      strcpy(n, save.countdown_sound);
-      if (pick_sound("Countdown sound", n) && strcmp(n, save.countdown_sound)) { strcpy(save.countdown_sound, n); save_now(); }
-      break;
-    }
-    case SET_LOCK: {
-      int c = ui_choose("Lock screen", lock_names, LOCK_STYLES, save.set.lock_style < LOCK_STYLES ? save.set.lock_style : 0, SCR_CHOICE);
-      if (c >= 0 && (unsigned)c != save.set.lock_style) { save.set.lock_style = (uint8_t)c; save_now(); }
-      break;
-    }
-    case SET_INFO: {
-      int c = ui_choose("Timer text size", info_names, 3, save.set.info_size < 3 ? save.set.info_size : 0, SCR_CHOICE);
-      if (c >= 0 && (unsigned)c != save.set.info_size) { save.set.info_size = (uint8_t)c; save_now(); }
-      break;
-    }
-    case SET_CORR: {
+    case I_LOCK: set_choose("Lock screen", lock_names, LOCK_STYLES, &save.set.lock_style); break;
+    case I_INFO: set_choose("Timer text size", info_names, 3, &save.set.info_size); break;
+    case I_CORR: {
       static char texts[121][16];
       static const char *opts[121];
       for (int i = 0; i < 121; i++) {
@@ -949,10 +925,11 @@ static void settings_screen(void) {
       }
       break;
     }
-    default: if (ui_pages(about_titles, about_lines, 5, SCR_ABOUT)) secret_screen(); break;
+    default: ui_pages(about_titles, about_lines, 4, SCR_ABOUT); break;
     }
   }
 }
+static void settings_screen(void) { settings_page("Settings", 0, 0, SCR_SETTINGS); }
 
 /* ---- the three views ---- */
 static unsigned main_sel, main_top;     /* the clock's list: 0 "New alarm", 1.. the alarms */
@@ -1234,7 +1211,7 @@ static void lock_lines(char *next, char *cd) {
 }
 
 
-/* Dark, Night, Light, Sunrise, Drifting: the time and two lines, at an offset. */
+/* Dark, Night, Light, Sunrise: the time and two lines, at an offset. */
 static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   char c[8], t[64], u[64];
   int pm;
@@ -1249,14 +1226,6 @@ static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   unsigned f = info_fit(t, 236);
   font_draw(f, (240 - (int)line_width(f, t)) / 2 + dx, 96 + dy, t, info_color(k->dim, k->fg));
   if (u[0]) { f = info_fit(u, 236); font_draw(f, (240 - (int)line_width(f, u)) / 2 + dx, 96 + gap + dy, u, info_color(k->dim, k->fg)); }
-}
-
-/* Drifting: a new place every minute, so no pixel shows the same all night. */
-static void drift_offset(unsigned minute, int *dx, int *dy) {
-  uint32_t h = minute * 2654435761u;
-  h ^= h >> 15;
-  *dx = (int)(h % 41u) - 20;              /* the block is up to 200 px wide */
-  *dy = (int)(h / 41u % 61u) - 32;        /* 36..118 moves within 4..146 */
 }
 
 /* Big clock: the hours above the minutes, as large as the screen allows. */
@@ -1340,56 +1309,19 @@ static void lock_analog(const struct lock_look *k, int full) {
   center_small(150, LOCK_HINT, k->dim);
 }
 
-/* Info panel: the time with seconds, the next alarm with a bar that fills
- * as it comes, a countdown with its bar, the stopwatch. */
-static void bar(int y, uint32_t part, uint32_t whole, const struct lock_look *k, uint16_t c) {
-  ui_fill(12, y, 216, 5, k->dim);
-  if (whole) ui_fill(12, y, (int)(216u * (part > whole ? whole : part) / whole), 5, c);
-}
-static void lock_info(const struct lock_look *k) {
-  char c[8], t[64], u[64];
-  int pm;
-  uint32_t tod = clock_tod_ms();
-  fmt_clock(c, tod / 60000u, &pm);
-  ui_fill(0, 0, 240, 140, k->bg);
-  int w = digits_width(&digits_big, c), x = (240 - w - 24) / 2;
-  digits_draw(&digits_big, x, 8, c, k->fg, k->bg);
-  fmt_2(t, tod / 1000u % 60u)[0] = 0;
-  txt_draw(x + w + 6, 30, 0, 240, t, 0, k->fg);
-  if (save.set.time_format == FMT_12H) small_draw(x + w + 6, 14, pm ? "pm" : "am", k->dim);
-  lock_lines(t, u);
-  font_draw(info_fit(t, 228), 12, info_font() == FONT_BIG ? 56 : info_font() == FONT_MEDIUM ? 58 : 61, t, k->fg);
-  int64_t left = next_ring_ms();
-  if (snooze_at >= 0) bar(74, (uint32_t)(snooze_minutes[save.set.snooze] * 60000 - (left > 0 ? left : 0)), snooze_minutes[save.set.snooze] * 60000u, k, C_ORANGE);
-  else if (left >= 0) bar(74, (uint32_t)(86400000 - left), 86400000u, k, C_ORANGE);
-  int y = 86;
-  if (u[0] && cd_state != CD_IDLE) {
-    font_draw(info_font(), 12, y + 1, u, k->fg);
-    uint32_t total = ((uint32_t)save.set.count_h * 3600 + save.set.count_m * 60u + save.set.count_s) * 1000u;
-    bar(y + 18, cd_left_ms(), total, k, 0x7e8a);
-    y += 30;
-  }
-  if (sw_run || sw_acc) {
-    char *o = fmt_s(t, sw_run ? "Stopwatch " : "Stopwatch stopped ");
-    fmt_hms(o, sw_ms() / 1000);
-    font_draw(info_font(), 12, y + 1, t, k->fg);
-  }
-}
-
 static void lock_screen(void) {
   volatile struct gbv_stats *s = STATS;
   s->locked = 1;
   unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_LIGHT;
   s->lock_screen = style;
   int redraw = 1;
-  uint32_t shown = ~0u, shown_min = ~0u, hint_until = 0, step = ~0u;
+  uint32_t shown = ~0u, shown_min = ~0u, step = ~0u;
   for (;;) {
     if (redraw) {
       ui_begin();
       s->screen = SCR_LOCK;
       input_reset();
       shown = shown_min = step = ~0u;
-      hint_until = s->vblanks + 600;           /* Drifting: the hint for 10 s */
       redraw = 0;
     }
     frame();
@@ -1398,23 +1330,11 @@ static void lock_screen(void) {
     int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
-      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT || style == LOCK_DRIFT ? look_light : look_dark;
+      struct lock_look k = style == LOCK_NIGHT ? look_night : style == LOCK_LIGHT || style == LOCK_BIG_LIGHT || style == LOCK_ANALOG_LIGHT ? look_light : look_dark;
       switch (style) {
       case LOCK_BIG_LIGHT: if (min != shown_min || timer_shown()) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG:
       case LOCK_ANALOG_LIGHT: if (min != shown_min || timer_shown()) lock_analog(&k, min != shown_min); break;
-      case LOCK_INFO:
-        lock_info(&k);
-        if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
-        break;
-      case LOCK_DRIFT: {
-        int dx, dy;
-        drift_offset(min, &dx, &dy);
-        int hint = s->vblanks < hint_until;
-        lock_classic(&k, dx, dy, 0);
-        if (hint) center_small(148, LOCK_HINT, k.dim);
-        break;
-      }
       case LOCK_SUNRISE: {
         unsigned st = sunrise_step();
         k = sunrise_look(st);
@@ -1613,9 +1533,25 @@ int main(void) {
   ui_tick = app_tick;
   ui_idle = sound_idle;
   s->state = ST_PICKER;
-  if (save.set.rtc) {                               /* 5.1: the time from the cart's clock */
-    int r = rtc_sync();
-    if (r != RTC_OK) { wait_ok("Real-time clock", rtc_problem(r)); set_time(1); }
+  int rr = -1;
+  if (!save.set.rtc_probed) {                       /* 6.0: the first start looks for the cart's clock once */
+    save.set.rtc_probed = 1;
+    if (rtc_allowed()) {
+      rr = rtc_sync();
+      if (rr == RTC_OK) save.set.rtc = 1;
+      else if (rr == RTC_NOT_SET) wait_ok("Real-time clock", "This cart has a clock, but it\nhas not been set. Set it in\nthe flashcart's menu, then turn\nReal-time clock On in\nSettings, General.");
+    }
+    save_now();
+  }
+  if (save.set.rtc) {                               /* the time from the cart's clock */
+    if (rr != RTC_OK) rr = rtc_sync();
+    if (rr != RTC_OK) {
+      static char t[200];
+      char *o = fmt_s(t, rtc_problem(rr));
+      fmt_s(o, "\nUntil then: set the time.");
+      wait_ok("Real-time clock", t);
+      set_time(1);
+    }
   } else set_time(1);
   ui_clock = clock_text;
   main_loop();

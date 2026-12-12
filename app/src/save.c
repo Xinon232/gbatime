@@ -23,6 +23,7 @@ static void defaults(void) {
   memcpy(save.magic, "GBTSAVE1", 8);
   save.set.snooze = 1;
   save.set.count_m = 5;
+  save.set.layout = 1;
 }
 
 static int read_slot(unsigned i, struct save_image *img) {
@@ -39,6 +40,16 @@ static void sanitize(void) {
   if (s->snooze > 2) s->snooze = 1;
   if (s->correction > 60 || s->correction < -60) s->correction = 0;
   if (s->rtc > 1) s->rtc = 0;
+  if (s->clock_font > 1) s->clock_font = 0;
+  if (s->rtc_probed > 1) s->rtc_probed = 1;
+  if (s->layout != 1) {                    /* saved before 6.0 */
+    static const uint8_t lock_map[9] = {0, 1, 2, 3, 4, 0, 0, 5, 6};   /* Drifting and Info panel are gone: Clock light */
+    s->lock_style = s->lock_style < 9 ? lock_map[s->lock_style] : 0;
+    for (unsigned i = 0; i < MAX_ALARMS; i++)
+      if (!strcmp(save.alarm[i].sound, "*wake")) save.alarm[i].sound[0] = 0;   /* Motivation: now the default ("") */
+    if (!strcmp(save.countdown_sound, "*wake")) save.countdown_sound[0] = 0;
+    s->layout = 1;
+  }
   if (s->count_h > 23 || s->count_m > 59 || s->count_s > 59) { s->count_h = s->count_s = 0; s->count_m = 5; }
   for (unsigned i = 0; i < MAX_ALARMS; i++) {
     struct alarm *a = &save.alarm[i];
