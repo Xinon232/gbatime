@@ -356,7 +356,7 @@ def t_lock(c):
           and d['locked'] == 0, f"screen {d['screen']}")
 
 
-LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock light', 'Big clock dark']
+LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock light', 'Big clock dark', 'Black']
 
 
 def t_lock_styles(c):
@@ -388,6 +388,19 @@ def t_lock_styles(c):
         check(f'lock screen {name}: shown for 2 min, the alarm rings over it, back, unlocked', d['lock_screen'] == i and d['alarms_fired'] == 1
               and d['stops'] == 1 and d['screen'] == SCR['CLOCK'] and d['locked'] == 0 and d['events_fired'] == len(d['events']),
               f"style {d['lock_screen']} fired {d['alarms_fired']} screen {d['screen']} events {d['events_fired']}/{len(d['events'])}")
+
+
+def t_lock_black(c):
+    """6.4: Black: the lock screen is all black; any key shows the time for 5 s, then black again."""
+    from PIL import Image
+    img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')], lock_style=6))
+    d = c.work / 'shots-black'
+    for f in d.glob('*.ppm') if d.exists() else []:
+        f.unlink()
+    c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+60:SHOT', '+20:A', '+30:SHOT', '+420:SHOT', '+20:'), max_frames=frames(40), shots=d)
+    shot = sorted(d.glob('ui-*.ppm'))
+    lit = [sum(1 for p in Image.open(f).convert('RGB').getdata() if p != (0, 0, 0)) for f in shot]
+    check('lock screen Black: all black; a key shows the time; black again after 5 s', len(lit) == 3 and lit[0] == 0 and lit[1] > 300 and lit[2] == 0, str(lit))
 
 
 def burst_pictures(d):
@@ -709,7 +722,7 @@ def main():
              ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
-             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
+             ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('black', lambda: t_lock_black(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)), ('blackstart', lambda: t_no_black_start(c)),
              ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:

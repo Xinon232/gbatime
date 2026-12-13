@@ -1,4 +1,4 @@
-# gbatime 6.3
+# gbatime 6.4
 
 ## Instruction manual
 
@@ -180,8 +180,9 @@ screen**:
 | Analog clock dark | the same in light grey on dark grey |
 | Big clock light | the hours above the minutes, as large as the screen allows, black on white; at the side the seconds with a bar filling up each minute, the next alarm and a countdown |
 | Big clock dark | the same in light grey on dark grey |
+| Black | an all-black screen, for the night; any key shows the time in dim grey for 5 seconds. Alarms ring and light the screen as usual |
 
-Every design shows the **seconds**; Settings, Display, *Display seconds:
+Every design but Black shows the **seconds** (Black too while it shows the time); Settings, Display, *Display seconds:
 Off* hides them on all of them at once.
 
 ```screens
@@ -192,6 +193,7 @@ Off* hides them on all of them at once.
 33-lock-analog-dark Analog clock dark
 34-lock-big-light Big clock light
 35-lock-big-dark Big clock dark
+36-lock-black Black, after a key (otherwise all black)
 38-lock-inter Clock light with the Inter clock font
 ```
 
@@ -254,7 +256,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.3 by halimj, GPL-3.0-or-later (with an additional
+gbatime 6.4 by halimj, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are

@@ -39,7 +39,7 @@ def sb(**k):
     return common.save_bytes(**{'clock_font': 1, **k})
 
 
-LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big-light', 'big-dark']
+LOCKS = ['clock-light', 'clock-dark', 'analog-light', 'analog-dark', 'big-light', 'big-dark', 'black']
 
 
 def lock_shots(c, k, S, only=None):
@@ -57,7 +57,8 @@ def lock_shots(c, k, S, only=None):
             continue
         img = c.card(save=sb(alarms=[(6 * 60 + 52, 1, ''), (7 * 60 + 30, 1, '')], count=(0, 10, 0), lock_style=i))
         shots(c, img, k(t.set_time(6, 40), 'w20:', '+20:L', 'w21:', '+20:A', '+30:R', 'w20:', '+20:R', 'w22:', '+10:A', '+30:L', 'w20:',
-                        '+20:L+R:4', 'w24:', '+130:SHOT'), [f'{30 + i}-lock-{name}'], max_s=60)
+                        '+20:L+R:4', 'w24:', *(['+60:A', '+30:SHOT'] if name == 'black' else ['+130:SHOT'])),   # (Black: a key shows the time)
+              [f'{30 + i}-lock-{name}'], max_s=60)
 
 
 def main():

@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.3"
+#define VERSION "6.4"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -791,10 +791,10 @@ static void import_screen(int from_list) {
 }
 
 /* The lock screen's designs (Settings: Lock screen). */
-enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_BIG_DARK, LOCK_STYLES };
+enum { LOCK_LIGHT, LOCK_DARK, LOCK_ANALOG_LIGHT, LOCK_ANALOG, LOCK_BIG_LIGHT, LOCK_BIG_DARK, LOCK_BLACK, LOCK_STYLES };   /* 6.4: Black */
 /* (pairs in light and dark are named alike; 6.1: Night and Sunrise are gone) */
-static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock light", "Big clock dark"};
-static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big light", "Big dark"};
+static const char *const lock_names[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog clock light", "Analog clock dark", "Big clock light", "Big clock dark", "Black"};
+static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark", "Analog light", "Analog dark", "Big light", "Big dark", "Black"};
 
 /* ---- settings ---- */
 /* 6.0: in categories, like gbaplanner. On top: Set time (only while the
@@ -1204,7 +1204,9 @@ static void hint_again(void) {
 #define C_ORANGE RGB(31, 15, 0)
 
 struct lock_look { uint16_t bg, fg, dim; };
-static const struct lock_look look_dark = {C_DARK, 0x6318, C_DIM}, look_light = {C_WHITE, C_BLACK, C_GREY};
+static const struct lock_look look_dark = {C_DARK, 0x6318, C_DIM}, look_light = {C_WHITE, C_BLACK, C_GREY},
+  look_black = {C_BLACK, RGB(12, 12, 12), RGB(7, 7, 7)};   /* 6.4: Black: shown for a few seconds after a key */
+#define BLACK_PEEK_S 5u
 
 /* The lines under the time: the next alarm, a countdown (else a running stopwatch). */
 static void lock_lines(char *next, char *cd) {
@@ -1338,8 +1340,8 @@ static void lock_screen(void) {
   s->locked = 1;
   unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_LIGHT;
   s->lock_screen = style;
-  int redraw = 1;
-  uint32_t shown = ~0u, shown_min = ~0u;
+  int redraw = 1, peeking = 0;
+  uint32_t shown = ~0u, shown_min = ~0u, peek_end = 0;
   for (;;) {
     if (redraw) {
       ui_begin();
@@ -1347,10 +1349,17 @@ static void lock_screen(void) {
       input_reset();
       shown = shown_min = ~0u;
       redraw = 0;
+      peeking = 0; peek_end = 0;
     }
     frame();
     if (check_events()) { redraw = 1; continue; }
     uint32_t tod = clock_tod_ms(), sec = tod / 1000u, min = tod / 60000u;
+    if (style == LOCK_BLACK) {                    /* 6.4: black; a key shows the time for a few seconds */
+      if (peek_end > sec + BLACK_PEEK_S) peek_end = 0;   /* (past midnight) */
+      int p = sec < peek_end;
+      if (p != peeking) { peeking = p; shown = ~0u; }
+      s->screen_off = (uint32_t)!p;               /* (tests: the screen is all black) */
+    }
     int full = shown == ~0u;
     if (sec != shown) {
       shown = sec;
@@ -1361,6 +1370,12 @@ static void lock_screen(void) {
       case LOCK_BIG_LIGHT: if (min != shown_min || every) lock_big(&k, min != shown_min); break;
       case LOCK_ANALOG:
       case LOCK_ANALOG_LIGHT: if (min != shown_min || every) lock_analog(&k, min != shown_min || save.set.seconds); break;
+      case LOCK_BLACK:
+        if (peeking) {
+          lock_classic(&look_black, 0, 0, !full);
+          if (full) { ui_fill(0, 140, 240, 20, C_BLACK); center_small(148, LOCK_HINT, look_black.dim); }
+        } else if (full) ui_fill(0, 0, 240, 160, C_BLACK);
+        break;
       default:
         lock_classic(&k, 0, 0, !full);
         if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
@@ -1368,10 +1383,11 @@ static void lock_screen(void) {
       }
       shown_min = min;
     }
-    input_frame();
+    if (input_frame() && style == LOCK_BLACK) peek_end = sec + BLACK_PEEK_S;   /* (any key: the time) */
     if ((input_held & KEY_START) && input_held_for(KEY_START) >= HOLD) break;
   }
   s->locked = 0;
+  s->screen_off = 0;
   input_reset();
   input_guard();
 }

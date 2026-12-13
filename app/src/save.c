@@ -63,7 +63,7 @@ static void sanitize(void) {
     s->layout = 3;
   }
   if (s->layout != 3) s->layout = 3;
-  if (s->lock_style > 5) s->lock_style = 0;
+  if (s->lock_style > 6) s->lock_style = 0;   /* (6: Black, 6.4) */
   if (s->seconds > 1) s->seconds = 1;
   if (s->count_h > 23 || s->count_m > 59 || s->count_s > 59) { s->count_h = s->count_s = 0; s->count_m = 5; }
   for (unsigned i = 0; i < MAX_ALARMS; i++) {
