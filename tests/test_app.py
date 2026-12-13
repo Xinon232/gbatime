@@ -166,6 +166,7 @@ def t_rtc(c):
     d = c.run(img, keys('w20:', '+20:SELECT', 'w6:', '+20:A', '+30:'), model='everdrive', extra_env=env, max_frames=frames(30))
     check('rtc: next start: the time from the clock; Settings has no Set time (A on the first row opens General)',
           d['rtc_state'] == 1 and d['screen'] == G and d['rtc_reads'] == 1, f"state {d['rtc_state']}, screen {d['screen']}, reads {d['rtc_reads']}")
+    check('rtc: General with the clock On has no Clock correction (Real-time clock, Time format)', d['count'] == 2, f"rows {d['count']}")
     for model in ('everdrive', 'omega', 'supercard'):
         img = c.card()
         d = c.run(img, keys(set_time(6, 59), 'w20:', '+30:'), model=model, max_frames=frames(30))
@@ -179,9 +180,12 @@ def t_rtc(c):
     check('rtc: first start, a clock never set: a message (set it in the flashcart), the time editor, Off', d['rtc_state'] == 3 and d['clock_sets'] == 1
           and d['screen'] == SCR['CLOCK'] and sv and sv[1]['rtc'] == 0, f"state {d['rtc_state']}, saved {sv and sv[1]}")
     for model in ('everdrive', 'omega', 'supercard'):       # On, but no clock answers (another cart): the message, then the time
-        d = c.run(c.card(save=common.save_bytes(rtc=1)), keys(f'w{M}:', '+60:A', 'w23:', '+20:A', 'w20:', '+20:'), model=model, max_frames=frames(30))
-        check(f'rtc: On without a clock ({model}): a message, then the time editor', d['rtc_state'] == 2 and d['clock_sets'] == 1
-              and d['screen'] == SCR['CLOCK'], f"state {d['rtc_state']}, sets {d['clock_sets']}, screen {d['screen']}")
+        img = c.card(save=common.save_bytes(rtc=1))
+        d = c.run(img, keys(f'w{M}:', '+60:A', 'w23:', '+20:A', 'w20:', '+20:SELECT', 'w6:', '+20:'), model=model, max_frames=frames(30))
+        sv = newest_save(img, c.work)
+        check(f'rtc: On without a clock ({model}, e.g. another cart): a message, turned Off (saved), the time editor, Set time back in Settings',
+              d['rtc_state'] == 2 and d['clock_sets'] == 1 and sv and sv[1]['rtc'] == 0 and d['screen'] == SCR['SETTINGS'] and d['count'] == 5,
+              f"state {d['rtc_state']}, sets {d['clock_sets']}, saved {sv and sv[1]}, screen {d['screen']}, rows {d['count']}")
     # Settings > General > Real-time clock: Off -> On (read at once, saved); On -> Off (Set time is back above General)
     img = c.card(save=common.save_bytes())             # (looked for before: Off)
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', f'w{G}:', '+20:A', f'w{M}:', '+30:A', f'w{G}:', '+20:'),
@@ -201,6 +205,13 @@ def t_rtc(c):
     check('rtc: turned On without a clock: a message, it stays Off', sv and sv[1]['rtc'] == 0 and d['rtc_state'] == 2 and d['screen'] == G,
           f"saved {sv and sv[1]}, state {d['rtc_state']}")
     check('rtc: gbatime never writes the cart clock', d['rtc_writes'] == 0)
+    # 6.5: while On the time follows the cart's clock every 30 s, also across midnight (not a day back), Clock correction unused
+    epoch = calendar.timegm((2026, 12, 12, 23, 59, 40, 0, 0, 0))
+    img = c.card(save=common.save_bytes(rtc=1, correction=60))
+    d = c.run(img, keys('w20:', f'+{frames(120)}:'), model='everdrive', extra_env={'RTC': str(epoch), 'TZ': 'UTC'}, max_frames=frames(130))
+    want = (d['emu_frames'] * 280896 / 16777216 * 1000 - 20 * 1000) % 86400000
+    check('rtc: the time follows the cart clock every 30 s (past midnight)', d['clock_follows'] >= 3 and abs(d['tod_ms'] - want) < 1500
+          and d['rtc_writes'] == 0, f"follows {d['clock_follows']}, {d['tod_ms']} vs {want:.0f}")
 
 
 def t_correction(c):

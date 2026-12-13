@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.4"
+#define VERSION "6.5"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -306,6 +306,7 @@ static void save_now(void) {
 /* ---- ringing ---- */
 enum { RING_ALARM, RING_COUNTDOWN };
 static int check_events(void);
+static void rtc_follow(void);
 
 /* Shown after an alarm rang out unanswered; A or B closes it (alarms still ring). */
 static void missed(unsigned what, unsigned minute) {
@@ -397,6 +398,7 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
 /* The alarms, a snoozed alarm and the countdown: rings when one is due (1: the screen was taken). */
 static int check_events(void) {
   if (!clock_is_set || in_ring) return 0;
+  rtc_follow();
   if (cd_state == CD_RUN && clock_run_ms() >= cd_end) {
     cd_state = CD_IDLE;
     STATS->countdown_ends++;
@@ -496,16 +498,37 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
 /* The SuperCard has no clock, and keeps its RAM copy of the ROM writable: the
  * clock's port (0x080000C4..C9) would be written into the app itself. */
 static int rtc_allowed(void) { return cart_kind != CART_SUPERCARD; }
-static int rtc_sync(void) {
+static int rtc_get(uint32_t *tod) {
   struct rtc_time t;
   int r = rtc_allowed() ? rtc_read(&t) : RTC_NONE;
   volatile struct gbv_stats *s = STATS;
   s->rtc_reads++;
   s->rtc_state = r == RTC_OK ? 1u : r == RTC_NOT_SET ? 3u : 2u;
+  if (r == RTC_OK) *tod = ((uint32_t)t.hour * 3600u + t.minute * 60u + t.second) * 1000u;
+  return r;
+}
+/* With Real-time clock On the GBA's own timer runs uncorrected (6.5: the
+ * clock is read again every 30 s, so Clock correction is not used then). */
+static void apply_correction(void) { clock_correction(save.set.rtc ? 0 : save.set.correction); }
+static int rtc_sync(void) {
+  uint32_t tod;
+  int r = rtc_get(&tod);
   if (r != RTC_OK) return r;
-  clock_set(((uint32_t)t.hour * 3600u + t.minute * 60u + t.second) * 1000u);
+  clock_set(tod);
   clock_was_set();
   return RTC_OK;
+}
+/* 6.5: while On, the time is taken from the cart's clock every 30 s (before,
+ * only at the start: the GBA's timer then drifted on its own all night). A
+ * failed read changes nothing. */
+static int64_t rtc_next_ms;
+static void rtc_follow(void) {
+  if (!save.set.rtc || !clock_is_set) return;
+  int64_t now = clock_run_ms();
+  if (now < rtc_next_ms) return;
+  rtc_next_ms = now + 30000;
+  uint32_t tod;
+  if (rtc_get(&tod) == RTC_OK) clock_follow(tod);
 }
 static const char *rtc_problem(int r) {
   return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet it in the flashcart's\nmenu." :
@@ -858,6 +881,8 @@ static void rtc_turn_on(void) {
   int r = rtc_sync();
   if (r == RTC_OK) {
     save.set.rtc = 1;
+    apply_correction();
+    rtc_next_ms = clock_run_ms() + 30000;
     save_now();
     static char t[80];
     char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
@@ -887,7 +912,14 @@ static void set_boost(unsigned v) {
 static void settings_page(const char *title, const uint8_t *items, unsigned n, unsigned screen) {
   struct list l = {.title = title, .count = n, .exits = KEY_A | KEY_B | KEY_SELECT | KEY_LEFT | KEY_RIGHT, .screen = screen, .row = settings_row};
   uint8_t top[5];
+  const uint8_t *fixed = items;
   for (;;) {
+    if (fixed == page_general) {                      /* 6.5: Clock correction only while Real-time clock is Off */
+      unsigned k = save.set.rtc ? 2u : 3u;
+      if (l.count && k != l.count && l.sel >= k) l.sel = k - 1;
+      l.count = k;
+      items = page_general;
+    }
     if (!items) {                                     /* the top page */
       unsigned k = 0;
       if (!save.set.rtc) top[k++] = I_TIME;
@@ -911,7 +943,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
     case I_VOLUME: set_boost((boost_level() + 1u) % 4u); break;   /* A: the next level (Off after +9) */
     case I_TIME: set_time(0); break;
     case I_RTC:
-      if (save.set.rtc) { save.set.rtc = 0; save_now(); }     /* Off: Set time is back */
+      if (save.set.rtc) { save.set.rtc = 0; apply_correction(); save_now(); }     /* Off: Set time (and Clock correction) are back */
       else rtc_turn_on();
       break;
     case I_FORMAT: { static const char *const opts[2] = {"18:56", "6:56 pm"}; set_choose("Time format", opts, 2, &save.set.time_format); break; }
@@ -1571,7 +1603,6 @@ int main(void) {
     fmt_s(o, ").\n\nThe clock works without it:\nthe alarms play the built-in\nsound, nothing is saved.\n\nA: OK");
     wait_ok("gbatime", t);
   }
-  clock_correction(save.set.correction);
   sound_boost(boost_level());
   ui_tick = app_tick;
   ui_idle = sound_idle;
@@ -1588,14 +1619,18 @@ int main(void) {
   }
   if (save.set.rtc) {                               /* the time from the cart's clock */
     if (rr != RTC_OK) rr = rtc_sync();
-    if (rr != RTC_OK) {
+    if (rr != RTC_OK) {                             /* 6.5: e.g. another flashcart: Off (saved), so Set time is there */
+      save.set.rtc = 0;
+      save_now();
       static char t[200];
       char *o = fmt_s(t, rtc_problem(rr));
-      fmt_s(o, "\nUntil then: set the time.");
+      fmt_s(o, "\nReal-time clock is now Off:\nset the time.");
       wait_ok("Real-time clock", t);
-      set_time(1);
     }
-  } else set_time(1);
+  }
+  apply_correction();
+  rtc_next_ms = clock_run_ms() + 30000;
+  if (!save.set.rtc) set_time(1);
   ui_clock = clock_text;
   main_loop();
 }

@@ -85,9 +85,10 @@ struct gbv_stats {
   uint32_t ring_default, ring_loops, imports_ok, imports_failed;      /* 1232: rings with the built-in sound; times the sound started again; imports */
   uint32_t copy_bytes, stopwatch_ms, countdown_ms, alarm_count;       /* 1248: bytes of the last import; stopwatch shown; countdown left; alarms */
   uint32_t main_view, snd_kind, snd_errors, countdown_ends;           /* 1264: 0 clock / 1 stopwatch / 2 countdown; sound playing (0 none, 1 built-in, 2 MP3, 3 GAC: sound.h); sound files that failed; countdowns ended */
+  uint32_t clock_follows, clock_pad[3];                               /* 1280: 6.5: the cart clock read again while running */
 };
 _Static_assert(__builtin_offsetof(struct gbv_stats, seek) == 256, "stats layout");
-_Static_assert(sizeof(struct gbv_stats) == 1280, "stats layout");
+_Static_assert(sizeof(struct gbv_stats) == 1296, "stats layout");
 
 #define STATS ((volatile struct gbv_stats *)GBV_STATS_ADDR)
 #endif

@@ -63,6 +63,19 @@ void clock_set(uint32_t tod_ms) {
   STATS->clock_sets++;
 }
 
+/* 6.5: the cart's clock read again while running (Real-time clock On): the
+ * time follows it to the nearest day, so a read just after midnight does not
+ * go back a day; snooze and the alarm check go on unchanged. */
+void clock_follow(uint32_t tod_ms) {
+  int64_t abs = clock_abs_ms();
+  int64_t day = abs / (int64_t)DAY_MS;
+  int64_t t = day * (int64_t)DAY_MS + tod_ms;
+  if (t - abs > (int64_t)DAY_MS / 2) t -= DAY_MS;
+  else if (abs - t > (int64_t)DAY_MS / 2) t += DAY_MS;
+  offset_ms += t - abs;
+  STATS->clock_follows++;
+}
+
 void clock_correction(int s_per_day) {
   if (s_per_day == corr) return;
   uint64_t c = clock_cycles();

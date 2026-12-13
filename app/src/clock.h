@@ -32,6 +32,8 @@ void clock_set(uint32_t tod_ms);
 extern int clock_is_set;
 /* Seconds per day (-60..60); the time of day does not jump when it changes. */
 void clock_correction(int s_per_day);
+/* 6.5: the cart clock read again: the time follows it (nearest day; no reset). */
+void clock_follow(uint32_t tod_ms);
 /* Absolute minute (running time + offset) / 60000, for the alarm check. */
 int64_t clock_abs_ms(void);
 #endif

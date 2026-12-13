@@ -40,9 +40,8 @@ stop.
   fast or slow. If your clock gains or loses time, set how many seconds a
   day it is off (-60 to +60). Example: it is 4 seconds slow after one day,
   choose +4.
-  With *Real-time clock* On, the time at every start comes from the cart's
-  clock as it is; the correction then only adjusts gbatime's own counting
-  until the next start.
+  It is only in Settings while *Real-time clock* is Off: with the cart's
+  clock, the time is always taken from it, so no correction is needed.
 
 ### Flashcarts with a clock
 
@@ -52,9 +51,15 @@ the EverDrive GBA's or the EZ-Flash Omega's RTC option).
 
 - **The first start** looks for that clock once. When it answers with a
   time, *Real-time clock* (Settings, General) turns **On** by itself.
-- **On**: at every start the time comes from the cart's clock, and gbatime
-  does not ask for it. *Set time* is not in Settings then: the time and the
-  date are set in the flashcart's menu.
+- **On**: the time comes from the cart's clock at every start and again
+  every 30 seconds while gbatime runs, so it never drifts. gbatime does not
+  ask for it: *Set time* and *Clock correction* are not in Settings then.
+  The time and the date are set in the flashcart's menu only; gbatime never
+  changes the cart's clock.
+- **Another flashcart without a clock** (or with its clock switched off):
+  when *Real-time clock* is On but no clock answers at the start, gbatime
+  says so, turns it **Off** and asks for the time. On a cart with a clock
+  again, turn it On in Settings, General.
 - **A clock that was never set** (or whose battery is empty): gbatime says
   so at the first start and stays Off. Set the clock in the flashcart's
   menu, then turn *Real-time clock* On.
@@ -63,8 +68,6 @@ the EverDrive GBA's or the EZ-Flash Omega's RTC option).
   every start again, and *Set time* is back. Use this after moving the SD
   card to a flashcart with (or without) a clock.
 - The SuperCard has no clock: there gbatime never touches the clock port.
-- When it is On but no clock answers at a start (another cart), gbatime
-  says so and asks for the time for this time.
 
 ```screens
 01-set-time Setting the time at start
@@ -226,7 +229,7 @@ page (the rows with `>`), B goes back.
 | **General** | |
 | Real-time clock | Off or On: the time from the flashcart's own clock (see *Flashcarts with a clock*). Found at the first start: On |
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
-| Clock correction | -60 to +60 seconds a day (default 0). Changing it does not make a running stopwatch or countdown jump |
+| Clock correction | -60 to +60 seconds a day (default 0); only while *Real-time clock* is Off. Changing it does not make a running stopwatch or countdown jump |
 | **Alarms** | |
 | Snooze | 2, 5 (default) or 10 minutes |
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
