@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.6"
+#define VERSION "6.7"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -899,7 +899,7 @@ static void rtc_turn_on(void) {
 }
 
 static void set_choose(const char *title, const char *const *opts, unsigned n, uint8_t *v) {
-  int c = ui_choose(title, opts, n, *v < n ? *v : 0, SCR_CHOICE);
+  int c = ui_pick(title, opts, n, *v < n ? *v : 0, SCR_CHOICE);
   if (c >= 0 && (unsigned)c != *v) { *v = (uint8_t)c; save_now(); }
 }
 
@@ -972,7 +972,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
         fmt_s(t, " s a day");
         opts[i] = texts[i];
       }
-      int c = ui_choose("Clock correction", opts, 121, (unsigned)(save.set.correction + 60), SCR_CHOICE);
+      int c = ui_pick("Clock correction", opts, 121, (unsigned)(save.set.correction + 60), SCR_CHOICE);
       if (c >= 0 && c - 60 != save.set.correction) {
         save.set.correction = (int8_t)(c - 60);
         clock_correction(save.set.correction);

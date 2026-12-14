@@ -225,7 +225,7 @@ def t_correction(c):
     # (before, the new value was applied to the whole time since start: after 10 min, +60 s a day moved them 0.4 s)
     img = c.card(save=common.save_bytes())
     k = [set_time(10, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(600)}:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN',
-         '+10:A', 'w7:', '+20:DOWN:200', '+10:A', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
+         '+10:A', 'w7:', '+20:DOWN:200', '+10:A', '+10:B', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
     d = c.run(img, keys(*k), max_frames=frames(700))
     sv = newest_save(img, c.work)
     want = (d['events'][-1]['emu'] - d['events'][len(set_time(10, 0)) + 3]['emu']) / FPS * 1000
@@ -374,7 +374,7 @@ def t_lock_styles(c):
     # a new save: Clock light; Settings: Lock screen -> Analog clock dark (4th of the list), saved; L + R then shows it
     img = c.card(save=common.save_bytes(alarms=[(9 * 60, 1, '')]))
     k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
-         '+10:A', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
+         '+10:A', '+10:B', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:L+R:4', 'w24:', '+30:']
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:L+R:4', 'w24:', '+30:'), max_frames=frames(20))
     check('lock screen: Clock light by default', d['lock_screen'] == 0 and d['screen'] == SCR['LOCK'], f"style {d['lock_screen']}")
     d = c.run(img, keys(*k), max_frames=frames(40))
@@ -537,7 +537,7 @@ def t_info_size(c):
     16 px header (nothing drawn on rows 16-19)."""
     img = c.card(save=common.save_bytes())
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:DOWN', '+8:DOWN', '+8:DOWN',
-                        '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'), max_frames=frames(30))
+                        '+10:A', 'w7:', '+20:DOWN', '+8:DOWN', '+10:A', '+10:B', 'w34:', '+20:B', 'w6:', '+20:B', 'w20:', '+20:'), max_frames=frames(30))
     sv = newest_save(img, c.work)
     got = sv[1]['info_size'] if sv else None
     check('settings: Timer text size Big, saved', got == 2, f'saved {got}')
@@ -683,11 +683,23 @@ def t_listnav(c):
         check(what, good(d), f"screen {d['screen']} sel {d['sel']} count {d['count']}")
 
 
+def t_pick_stays(c):
+    """27.x: a setting's choice list stays open after A (the tick moves), B goes back (as in gbareader)."""
+    img = c.card(save=common.save_bytes())
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', '+40:'),
+              max_frames=frames(30))
+    check('choice list: A ticks the option, the list stays open', d['screen'] == 7, f"screen {d['screen']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', '+20:B',
+                        'w32:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:'), max_frames=frames(30))
+    sv = newest_save(img, c.work)
+    check('choice list: B goes back, the new choice saved', d['screen'] == SCR['CLOCK'] and sv and sv[1]['time_format'] == 1, str(sv and sv[1]))
+
+
 def t_settings(c):
     img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
     # SELECT: Settings (Set time, General, Alarms, Display, About); General > Time format -> 6:56 pm; Alarms > Snooze -> 2 min; back
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', 'w32:', '+20:B', 'w6:',
-         '+20:DOWN', '+10:A', 'w33:', '+20:A', 'w7:', '+20:UP', '+10:A', 'w33:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', '+10:B', 'w32:', '+20:B', 'w6:',
+         '+20:DOWN', '+10:A', 'w33:', '+20:A', 'w7:', '+20:UP', '+10:A', '+10:B', 'w33:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
     check('settings: General > time format 12 h and Alarms > snooze 2 min saved', sv and sv[1]['time_format'] == 1 and sv[1]['snooze'] == 0, str(sv and sv[1]))
@@ -696,7 +708,7 @@ def t_settings(c):
     d = c.run(img, ';'.join(k), max_frames=frames(40))
     check('settings: Set time (12 h editor)', d['clock_sets'] == 2 and abs(d['tod_ms'] - (13 * 3600 + 30 * 60) * 1000) < 5000, f"{d['tod_ms']}")
     # Display > Clock font (1st row) -> SuperFW, saved; the clock's digits then drawn differently, in the same place
-    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', '+20:DOWN', '+10:A', 'w34:',
+    k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+8:DOWN', '+8:DOWN', '+10:A', 'w34:', '+20:A', 'w7:', '+20:DOWN', '+10:A', '+10:B', 'w34:',
          '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
     c.run(img, keys(*k), max_frames=frames(40))
     sv = newest_save(img, c.work)
@@ -750,7 +762,7 @@ def main():
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('black', lambda: t_lock_black(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)), ('blackstart', lambda: t_no_black_start(c)),
-             ('listnav', lambda: t_listnav(c)), ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
+             ('listnav', lambda: t_listnav(c)), ('pickstay', lambda: t_pick_stays(c)), ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
         if a.only and name not in a.only.split(','):
             continue

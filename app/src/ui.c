@@ -260,9 +260,10 @@ static void marquee(struct list *l) {
   draw_row(l, l->sel, (unsigned)mq_off);
 }
 
+static unsigned lr_nodraw;                        /* ui_pick: carry on in the list as it is on screen */
 unsigned list_run(struct list *l) {
   input_reset();                                  /* keys held from before are not presses; those during the drawing are */
-  list_draw(l);
+  if (lr_nodraw) lr_nodraw = 0; else list_draw(l);
   uint32_t rep[2] = {0, 0};
   for (;;) {
     wait_frame();
@@ -301,6 +302,25 @@ int ui_choose(const char *title, const char *const *opts, unsigned n, unsigned c
   struct list l = {.title = title, .count = n, .sel = cur, .exits = KEY_A | KEY_B, .screen = screen, .row = choice_row};
   unsigned k = list_run(&l);
   return k == KEY_A ? (int)l.sel : -1;
+}
+
+/* A setting's choice list as in gbareader: A ticks the option and the list stays open; B leaves.
+ * The ticked option, or -1 when it is the one it was. */
+int ui_pick(const char *title, const char *const *opts, unsigned n, unsigned cur, unsigned screen) {
+  ch_opts = opts;
+  ch_cur = cur;
+  struct list l = {.title = title, .count = n, .sel = cur, .exits = KEY_A | KEY_B, .screen = screen, .row = choice_row};
+  for (;;) {
+    unsigned k = list_run(&l);
+    if (k != KEY_A) break;
+    unsigned old = ch_cur;
+    ch_cur = l.sel;
+    if (old >= l.top && old < l.top + ROWS) draw_row(&l, old, 0);
+    draw_row(&l, ch_cur, 0);
+    stats_list(&l);
+    lr_nodraw = 1;
+  }
+  return ch_cur != cur ? (int)ch_cur : -1;
 }
 
 void ui_message(const char *title, const char *lines) {

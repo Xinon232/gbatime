@@ -1,4 +1,4 @@
-# gbatime 6.6
+# gbatime 6.7
 
 ## Instruction manual
 
@@ -221,7 +221,8 @@ original file stays where it was.
 ## Settings
 
 SELECT on the clock. Settings are in pages, like gbaplanner's: A opens a
-page (the rows with `>`), B goes back.
+page (the rows with `>`), B goes back. In a list of choices A ticks one
+and the list stays open; B goes back.
 
 | Setting | |
 |---|---|
@@ -259,7 +260,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.6 by halimj, GPL-3.0-or-later (with an additional
+gbatime 6.7 by halimj, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
