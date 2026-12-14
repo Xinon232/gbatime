@@ -10,7 +10,7 @@
 #include "stats.h"
 
 #define LIST_DELAY 24u     /* Up / Down held: repeats after 0.4 s, */
-#define LIST_REPEAT 5u     /* then every 5 frames */
+#define LIST_REPEAT 8u     /* then every 8 frames (as gbavocab); a fresh press past either end wraps, holding stops there */
 
 int (*ui_idle)(void);
 static void wait_frame(void) {
@@ -194,6 +194,7 @@ void list_draw(struct list *l) {
 }
 
 /* Moves the selection by d rows (skipping rows that cannot be selected). */
+static void go(struct list *l, unsigned i);
 static int move(struct list *l, int d) {
   int i = (int)l->sel, last = -1;                 /* (a page stops at the first / last row) */
   for (;;) {
@@ -207,7 +208,19 @@ static int move(struct list *l, int d) {
     }
   }
   if (last < 0) return 0;
-  i = last;
+  go(l, (unsigned)last);
+  return 1;
+}
+
+/* Up on the first row / Down on the last (a fresh press): the last / first selectable row */
+static void wrap(struct list *l, int d) {
+  for (unsigned k = 0; k < l->count; k++) {
+    unsigned i = d > 0 ? k : l->count - 1 - k;
+    if (selectable(l, i)) { if (i != l->sel) go(l, i); return; }
+  }
+}
+
+static void go(struct list *l, unsigned i) {
   unsigned old = l->sel, otop = l->top;
   l->sel = (unsigned)i;
   if (l->sel < l->top) l->top = l->sel;
@@ -222,7 +235,6 @@ static int move(struct list *l, int d) {
   mq_wait = 60;
   mq_hold = 0;
   stats_list(l);
-  return 1;
 }
 
 static void marquee(struct list *l) {
@@ -266,7 +278,7 @@ unsigned list_run(struct list *l) {
       int step = 0;
       if (p & key) { step = 1; rep[j] = vblank_count + LIST_DELAY; }
       else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_REPEAT; }
-      if (step) move(l, j ? 1 : -1);
+      if (step && !move(l, j ? 1 : -1) && (p & key)) wrap(l, j ? 1 : -1);
     }
     if (p & KEY_RIGHT) move(l, ROWS);
     if (p & KEY_LEFT) move(l, -(int)ROWS);

@@ -225,7 +225,7 @@ def t_correction(c):
     # (before, the new value was applied to the whole time since start: after 10 min, +60 s a day moved them 0.4 s)
     img = c.card(save=common.save_bytes())
     k = [set_time(10, 0), 'w20:', '+20:L', 'w21:', '+20:A', f'+{frames(600)}:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+8:DOWN',
-         '+10:A', 'w7:', '+20:DOWN:150', '+10:A', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
+         '+10:A', 'w7:', '+20:DOWN:200', '+10:A', 'w32:', '+20:B', 'w6:', '+20:B', 'w21:', '+30:B']
     d = c.run(img, keys(*k), max_frames=frames(700))
     sv = newest_save(img, c.work)
     want = (d['events'][-1]['emu'] - d['events'][len(set_time(10, 0)) + 3]['emu']) / FPS * 1000
@@ -668,6 +668,21 @@ def t_alarm_edit(c, m):
     check('ten alarms at most ("New alarm" does nothing)', d['screen'] == SCR['CLOCK'] and d['alarm_count'] == 10)
 
 
+def t_listnav(c):
+    """gbavocab-style lists: a fresh press past either end wraps, holding stops there, 24 + 8 frame repeat."""
+    img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, ''), (8 * 60, 0, ''), (9 * 60, 0, '')]))
+    base = [set_time(8, 0), 'w20:']
+    for k, good, what in [(['+20:SELECT', 'w6:', '+20:UP', '+20:'], lambda d: d['sel'] == d['count'] - 1, 'Settings: Up on the first row wraps to the last'),
+                          (['+20:SELECT', 'w6:', '+20:UP', '+20:DOWN', '+20:'], lambda d: d['sel'] == 0, 'Settings: Down on the last row wraps to the first'),
+                          (['+20:SELECT', 'w6:', '+20:DOWN:240', '+20:'], lambda d: d['sel'] == d['count'] - 1, 'Settings: holding Down stops on the last row'),
+                          (['+20:SELECT', 'w6:', '+20:DOWN:40', '+2:'], lambda d: d['sel'] == 3, 'Settings: held Down, 24 frames then a row every 8'),
+                          (['+20:UP', '+20:'], lambda d: d['screen'] == SCR['CLOCK'] and d['sel'] == 3, 'alarm list: Up on New alarm wraps to the last alarm'),
+                          (['+20:UP', '+20:DOWN', '+20:'], lambda d: d['sel'] == 0, 'alarm list: Down on the last alarm wraps to New alarm'),
+                          (['+20:DOWN:240', '+20:'], lambda d: d['sel'] == 3, 'alarm list: holding Down stops on the last alarm')]:
+        d = c.run(img, keys(*(base + k)), max_frames=frames(30))
+        check(what, good(d), f"screen {d['screen']} sel {d['sel']} count {d['count']}")
+
+
 def t_settings(c):
     img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
     # SELECT: Settings (Set time, General, Alarms, Display, About); General > Time format -> 6:56 pm; Alarms > Snooze -> 2 min; back
@@ -735,7 +750,7 @@ def main():
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('black', lambda: t_lock_black(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),
              ('import', lambda: [t_import(c, m, x) for x in models]), ('edit', lambda: t_alarm_edit(c, m)), ('v61', lambda: t_v61(c, m)), ('blackstart', lambda: t_no_black_start(c)),
-             ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
+             ('listnav', lambda: t_listnav(c)), ('settings', lambda: t_settings(c)), ('drift', lambda: t_no_drift_in_menus(c))]
     for name, f in tests:
         if a.only and name not in a.only.split(','):
             continue

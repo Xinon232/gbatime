@@ -38,11 +38,13 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.5"
+#define VERSION "6.6"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
 #define REPEAT_NEXT 5u
+#define LIST_FIRST 24u                 /* the alarm list: Up / Down held repeats after 0.4 s, then every 8 frames (as gbavocab) */
+#define LIST_NEXT 8u
 #define C_DARK 0x0842             /* the lock screen */
 #define C_DIM 0x2d6b
 
@@ -1484,11 +1486,12 @@ static void main_loop(void) {
       for (unsigned j = 0; j < 2; j++) {
         unsigned key = j ? KEY_DOWN : KEY_UP;
         int step = 0;
-        if (p & key) { step = 1; rep[j] = vblank_count + REPEAT_FIRST; }
-        else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
+        if (p & key) { step = 1; rep[j] = vblank_count + LIST_FIRST; }
+        else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_NEXT; }
         if (!step) continue;
         if (j && main_sel < n) main_sel++;
-        if (!j && main_sel > 0) main_sel--;
+        else if (!j && main_sel > 0) main_sel--;
+        else if (p & key) main_sel = j ? 0 : n;   /* 6.6: a fresh press past either end wraps (as gbavocab); holding stops there */
       }
       if (main_sel != old) {
         unsigned ot = main_top;

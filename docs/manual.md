@@ -1,4 +1,4 @@
-# gbatime 6.4
+# gbatime 6.6
 
 ## Instruction manual
 
@@ -86,7 +86,7 @@ enlarged); Settings, Display, *Clock font* switches to Inter.
 
 | Key | What it does |
 |---|---|
-| Up / Down | choose an alarm |
+| Up / Down | choose an alarm (past the last, back to the first) |
 | A | turn the alarm on or off; on *+ New alarm*: a new alarm |
 | A held 1 s | edit the alarm (time, on / off, sound, delete) |
 | START | edit the alarm (the same as A held 1 s); on *+ New alarm*: a new alarm |
@@ -259,7 +259,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.4 by halimj, GPL-3.0-or-later (with an additional
+gbatime 6.6 by halimj, GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
