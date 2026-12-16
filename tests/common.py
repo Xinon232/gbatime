@@ -19,6 +19,7 @@ sys.path.insert(0, str(R / 'app'))
 MODELS = {   # name: (runner, environment)
     'supercard': ('supercard', {'SDHC': '1'}),
     'omega': ('omega', {}),
+    'omega-blue': ('omega', {'EZFO_BLUE': '1'}),   # Omega DE B: game at PSRAM page 0x0400
     'everdrive': ('everdrive', {'SDHC': '1'}),
 }
 RUNNER_DEFS = {'supercard': [], 'omega': ['-DEZFO_MODEL'], 'everdrive': ['-DEDGBA_MODEL']}
