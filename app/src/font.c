@@ -20,10 +20,11 @@
 #undef IWRAM_BSS
 #include "hw.h"
 #include "fold_table.h"
+#include "arabic_data.h"
 
-extern const unsigned char font_pack_latin[];
+extern const unsigned char font_pack_main[];
 static const uint32_t empty_pack[2] = {0x00014f46u, 8u};
-void *font_base_addr = (void *)font_pack_latin;
+void *font_base_addr = (void *)font_pack_main;
 void *reader_font_base_addr = (void *)empty_pack;
 
 uint32_t utf8_next(const char **s) {
@@ -55,7 +56,145 @@ static uint32_t display_code(uint32_t c) {
 
 /* ASCII lookups are cached (the renderer searches its blocks per call). */
 static struct { const uint16_t *d; uint8_t w, adv; } ascii[95];
+/* ---- Arabic (Ghoulam, CC BY 4.0; gbawiki's tables and shaping) ---- */
+static int ar_glyph(uint32_t c) {           /* Ghoulam glyph to draw for c, or -1 */
+  if (c >= AR_PUA && c < AR_PUA + AR_GLYPHS) return (int)(c - AR_PUA);
+  if (c >= AR_FIRST && c <= AR_LAST && ar_form[c - AR_FIRST][0]) return ar_form[c - AR_FIRST][0];   /* unshaped: alone */
+  return -1;
+}
+static int ar_joins(uint32_t c) {           /* bit 0 joins the letter before, bit 1 the one after; -1: not a letter */
+  if (c == 0x6a9) c = 0x643;                /* (Persian / Urdu keheh and yeh: the Arabic letters) */
+  if (c == 0x6cc) c = 0x64a;
+  return c >= AR_FIRST && c <= AR_LAST && ar_form[c - AR_FIRST][0] ? ar_join[c - AR_FIRST] : -1;
+}
+static int ar_mark(uint32_t c) {            /* vowel marks and tatweel: not drawn, letters join across them */
+  return (c >= 0x610 && c <= 0x61a) || (c >= 0x64b && c <= 0x65f) || c == 0x670 || c == 0x640;
+}
+static unsigned put_cp(char *o, uint32_t c) {
+  if (c < 0x80) { o[0] = (char)c; return 1; }
+  if (c < 0x800) { o[0] = (char)(0xc0 | c >> 6); o[1] = (char)(0x80 | (c & 63)); return 2; }
+  if (c < 0x10000) { o[0] = (char)(0xe0 | c >> 12); o[1] = (char)(0x80 | (c >> 6 & 63)); o[2] = (char)(0x80 | (c & 63)); return 3; }
+  o[0] = (char)(0xf0 | c >> 18); o[1] = (char)(0x80 | (c >> 12 & 63)); o[2] = (char)(0x80 | (c >> 6 & 63)); o[3] = (char)(0x80 | (c & 63));
+  return 4;
+}
+
+/* The next code point of [p, e), skipping nothing (0 at the end). */
+static uint32_t cp_at(const char *p, const char *e, const char **next) {
+  if (p >= e || !*p) { *next = p; return 0; }
+  uint32_t c = utf8_next(&p);
+  *next = p;
+  return c;
+}
+static uint32_t ar_letter(uint32_t c) { return c == 0x6a9 ? 0x643 : c == 0x6cc ? 0x64a : c; }
+
+/* (in and out may be the same buffer when out runs ahead of in: then the
+ * output stops before it would pass the input still to be read) */
+unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
+  if (!max) return 0;
+  const char *p = in, *e = in + n;
+  int same = out <= in && in < out + max;
+  unsigned o = 0;
+  int joined = 0;
+  while (p < e && *p) {
+    const char *q;
+    uint32_t c = ar_letter(cp_at(p, e, &q));
+    char t[4];
+    unsigned k;
+    int j = ar_joins(c);
+    if (j >= 0) {
+      int g = -1;
+      const char *r = q, *r2;
+      uint32_t d = cp_at(r, e, &r2);
+      while (d && ar_mark(d)) { r = r2; d = cp_at(r, e, &r2); }
+      if (c == 0x644 && d)                       /* lam-alef */
+        for (unsigned l = 0; l < 4; l++)
+          if (ar_lig[l][0] == d) { g = ar_lig[l][joined ? 2 : 1]; q = r2; break; }
+      if (g >= 0) joined = 0;
+      else {
+        int jn = d ? ar_joins(ar_letter(d)) : -1;
+        int after = (j & 2) && (d == 0x200d || (jn >= 0 && (jn & 1)));
+        g = ar_form[c - AR_FIRST][(joined && (j & 1) ? 1 : 0) | (after ? 2 : 0)];
+        joined = (j & 2) != 0;
+      }
+      k = put_cp(t, AR_PUA + (uint32_t)g);
+    } else if (ar_mark(c)) { p = q; continue; }
+    else if (c == 0x200d) { joined = 1; p = q; continue; }
+    else if (c == 0x200c || c == 0x200e || c == 0x200f || c == 0x061c) { joined = 0; p = q; continue; }
+    else {
+      joined = 0;
+      if (c >= 0x660 && c <= 0x669) c = '0' + (c - 0x660);        /* Arabic-Indic digits */
+      else if (c >= 0x6f0 && c <= 0x6f9) c = '0' + (c - 0x6f0);   /* Persian digits */
+      else if (c == 0x60c) c = ',';
+      else if (c == 0x61b) c = ';';
+      else if (c == 0x61f) c = '?';
+      else if (c == 0x66a) c = '%';
+      k = put_cp(t, c);
+    }
+    if (o + k + 1 > max || (same && out + o + k > q)) break;
+    memcpy(out + o, t, k);
+    o += k;
+    p = q;
+  }
+  out[o] = 0;
+  return o;
+}
+
+/* Right to left: each run of Arabic letters (with the spaces and punctuation
+ * between them) reversed, brackets mirrored (gbawiki's visual order). */
+static int is_rtl(uint32_t c) { return (c >= 0x600 && c <= 0x6ff) || (c >= AR_PUA && c < AR_PUA + AR_GLYPHS); }
+static int is_neutral(uint32_t c) {
+  return c < 0x80 && !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'));
+}
+static uint32_t mirrored(uint32_t c) {
+  switch (c) { case '(': return ')'; case ')': return '('; case '[': return ']'; case ']': return '[';
+               case '{': return '}'; case '}': return '{'; case '<': return '>'; case '>': return '<'; }
+  return c;
+}
+unsigned visual_order(uint16_t *cp, unsigned n) {
+  unsigned any = 0;
+  for (unsigned i = 0; i < n; ) {
+    if (!is_rtl(cp[i])) { i++; continue; }
+    any = 1;
+    unsigned last = i, j = i + 1;
+    while (j < n && (is_rtl(cp[j]) || is_neutral(cp[j]))) { if (is_rtl(cp[j])) last = j; j++; }
+    for (unsigned a = i, z = last; a < z; a++, z--) { uint16_t t = cp[a]; cp[a] = cp[z]; cp[z] = t; }
+    for (unsigned a = i; a <= last; a++) cp[a] = (uint16_t)mirrored(cp[a]);
+    i = last + 1;
+  }
+  return any;
+}
+
+/* Text with Arabic letters in it: shaped (joined forms) and put in visual
+ * order for drawing; anything else is drawn as it is. (Two buffers: a
+ * width and a draw of the same string can alternate.) */
+const char *bidi_prep(const char *s) {
+  const unsigned char *p = (const unsigned char *)s;
+  for (; *p; p++) if (*p >= 0xd8 && *p <= 0xdb) break;
+  if (!*p) return s;
+  static char buf[2][260];
+  static uint16_t cp[256];
+  static unsigned which;
+  char *o = buf[which ^= 1];
+  unsigned n = ar_shape(s, (unsigned)strlen(s), o, sizeof buf[0]);
+  const char *q = o, *e = o + n;
+  unsigned k = 0;
+  while (q < e && k < 256) { uint32_t c = utf8_next(&q); cp[k++] = c > 0xffff ? 0xfffd : (uint16_t)c; }
+  visual_order(cp, k);
+  unsigned m = 0;
+  for (unsigned i = 0; i < k && m + 4 < sizeof buf[0]; i++) m += put_cp(o + m, cp[i]);
+  o[m] = 0;
+  return o;
+}
+
 static int glyph(uint32_t c, t_char_render_info *g) {
+  int ag = c >= AR_FIRST ? ar_glyph(c) : -1;
+  if (ag > 0) {
+    g->char_width = ar_adv[ag];
+    g->spacing_cols = 0;
+    g->nchars = 1;
+    g->data[0] = &ar_cols[ar_off[ag]];
+    return ar_adv[ag];
+  }
   c = display_code(c);
   if (c >= 32 && c < 127) {
     unsigned i = c - 32;
@@ -79,6 +218,7 @@ static int glyph(uint32_t c, t_char_render_info *g) {
 static unsigned reps(uint32_t c) { return c == 0x2026 ? 3 : 1; }   /* "..." as three dots */
 
 unsigned txt_width(const char *s) {
+  s = bidi_prep(s);
   unsigned w = 0;
   while (*s) {
     uint32_t c = utf8_next(&s);
@@ -91,6 +231,7 @@ unsigned txt_width(const char *s) {
 static uint16_t cols[256];
 
 unsigned txt_columns(const char *s, unsigned from, unsigned width, uint16_t *out) {
+  s = bidi_prep(s);
   unsigned px = 0, end = from + width, n = 0;
   while (*s && px < end) {
     uint32_t c = utf8_next(&s);
