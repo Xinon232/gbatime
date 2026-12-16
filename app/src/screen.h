@@ -12,6 +12,8 @@ extern uint8_t scr[160 * 240];
 /* The palette entry of a 15-bit colour (new ones are taken as needed; when
  * all 256 are taken, those no longer on the screen are freed). */
 unsigned scr_color(uint16_t c);
+uint16_t night_rgb(uint16_t c);
+void scr_set_night(unsigned on, unsigned raw);   /* 6.8: night colours (raw: the lock screen's own) */
 /* Rows y0..y1-1 changed. */
 void scr_dirty(int y0, int y1);
 /* Into the mode (keeps the page shown). */

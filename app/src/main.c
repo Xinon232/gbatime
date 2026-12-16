@@ -1233,7 +1233,7 @@ static void hint_again(void) {
 }
 
 /* ---- lock ---- */
-#define LOCK_HINT "Locked: hold START to unlock"
+#define LOCK_HINT "Hold START to unlock (SELECT: night)"
 #define RGB(r, g, b) ((uint16_t)((r) | (g) << 5 | (b) << 10))
 #define C_ORANGE RGB(31, 15, 0)
 
@@ -1372,6 +1372,7 @@ static void lock_analog(const struct lock_look *k, int full) {
 static void lock_screen(void) {
   volatile struct gbv_stats *s = STATS;
   s->locked = 1;
+  scr_set_night(save.set.night, 1);               /* 6.8: the lock screen in its own colours */
   unsigned style = save.set.lock_style < LOCK_STYLES ? save.set.lock_style : LOCK_LIGHT;
   s->lock_screen = style;
   int redraw = 1, peeking = 0;
@@ -1419,7 +1420,13 @@ static void lock_screen(void) {
     }
     if (input_frame() && style == LOCK_BLACK) peek_end = sec + BLACK_PEEK_S;   /* (any key: the time) */
     if ((input_held & KEY_START) && input_held_for(KEY_START) >= HOLD) break;
+    if ((input_held & KEY_SELECT) && input_held_for(KEY_SELECT) >= HOLD) break;
   }
+  /* 6.8: SELECT held unlocks into night mode, START into day mode (saved) */
+  unsigned night = (input_held & KEY_SELECT) && !(input_held & KEY_START) ? 1u : 0u;
+  if (night != save.set.night) { save.set.night = (uint8_t)night; save_now(); }
+  scr_set_night(night, 0);
+  s->night = night;
   s->locked = 0;
   s->screen_off = 0;
   input_reset();
@@ -1596,6 +1603,8 @@ int main(void) {
     exfat_repair_dir(&fs, SAVE_DIR, 1);
     gbasd_alloc_hint(&fs, ROOT);
     save_load();
+    scr_set_night(save.set.night, 0);              /* 6.8: night mode comes back */
+    STATS->night = save.set.night;
   } else {
     save_load();                                   /* (defaults) */
     static char t[200];

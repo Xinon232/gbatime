@@ -32,7 +32,8 @@ struct settings {
   uint8_t rtc_probed;        /* 6.0: 1 once the cart's clock was looked for (the first start) */
   uint8_t layout;            /* 0: saved before 6.0 (lock styles and sound names are moved on load), 1: 6.0, 2: 6.1, 3: 6.3 (snooze 2 / 5 / 10) */
   uint8_t seconds;           /* 6.1: the lock screens show the seconds (default 1) */
-  uint8_t reserved[50];
+  uint8_t night;             /* 6.8: night mode (unlocked with SELECT held; START: day) */
+  uint8_t reserved[49];
 };
 
 struct alarm {

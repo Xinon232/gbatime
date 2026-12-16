@@ -150,7 +150,7 @@ def read_save(data):
         return None
     gen = struct.unpack_from('<I', data, 8)[0]
     s = data[12:76]
-    st = dict(time_format=s[0], snooze=s[1], correction=struct.unpack('b', s[2:3])[0], count=tuple(s[3:6]), lock_style=s[6], boost=s[7], info_size=s[8], rtc=s[9], clock_font=s[10], rtc_probed=s[11], layout=s[12], seconds=s[13])
+    st = dict(time_format=s[0], snooze=s[1], correction=struct.unpack('b', s[2:3])[0], count=tuple(s[3:6]), lock_style=s[6], boost=s[7], info_size=s[8], rtc=s[9], clock_font=s[10], rtc_probed=s[11], layout=s[12], seconds=s[13], night=s[14])
     al = []
     for i in range(10):
         o = 76 + i * 128

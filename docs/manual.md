@@ -172,6 +172,11 @@ is at the top right. SELECT opens the Settings from here too.
 1 second**, which unlocks. Alarms and the countdown still ring while
 locked; A or B work then as usual, and the lock comes back afterwards.
 
+**Night mode:** unlock with **SELECT held for 1 second** instead and the
+screens turn dark (light text on black; each colour's lightness inverted,
+its hue kept). It is saved and stays after a restart; unlocking with START
+turns it off. The lock screen keeps its own look.
+
 What the locked screen looks like is chosen in Settings, Display, **Lock
 screen**:
 

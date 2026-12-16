@@ -28,10 +28,28 @@ static void free_unused(void) {
   STATS->pal_frees++;
 }
 
+/* 6.8 night mode: light and dark swap, the hue stays (white paper turns
+ * black, black text light grey, the light-blue bar dark blue, grey stays
+ * readable), a little dimmed. The lock screen keeps its own colours (raw). */
+static unsigned scr_night, scr_raw;
+uint16_t night_rgb(uint16_t c) {
+  int r = c & 31, g = c >> 5 & 31, b = c >> 10 & 31;
+  int mx = r > g ? (r > b ? r : b) : (g > b ? g : b), mn = r < g ? (r < b ? r : b) : (g < b ? g : b);
+  int s = 31 - mx - mn;
+  r = (r + s) * 7 / 8; g = (g + s) * 7 / 8; b = (b + s) * 7 / 8;
+  return (uint16_t)(r | g << 5 | b << 10);
+}
+void scr_set_night(unsigned on, unsigned raw) {
+  if (on == scr_night && raw == scr_raw) return;
+  scr_night = on; scr_raw = raw;
+  for (unsigned i = 0; i < 4; i++) cache_ok[i] = 0;
+}
 unsigned scr_color(uint16_t c) {
   c &= 0x7fff;
   for (unsigned i = 0; i < 4; i++)
     if (cache_ok[i] && cache_c[i] == c) return cache_i[i];
+  uint16_t in = c;
+  if (scr_night && !scr_raw) c = night_rgb(c);
   int fr = -1;
   unsigned idx = 0;
   for (unsigned pass = 0; pass < 2; pass++) {
@@ -57,7 +75,7 @@ unsigned scr_color(uint16_t c) {
   pal_new = 1;
   STATS->pal_used++;
 found:
-  cache_c[cache_next] = c;
+  cache_c[cache_next] = in;
   cache_i[cache_next] = (uint8_t)idx;
   cache_ok[cache_next] = 1;
   cache_next = (cache_next + 1) & 3;
