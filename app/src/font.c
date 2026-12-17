@@ -139,29 +139,15 @@ unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
   return o;
 }
 
-/* Right to left: each run of Arabic letters (with the spaces and punctuation
- * between them) reversed, brackets mirrored (gbawiki's visual order). */
-static int is_rtl(uint32_t c) { return (c >= 0x600 && c <= 0x6ff) || (c >= AR_PUA && c < AR_PUA + AR_GLYPHS); }
-static int is_neutral(uint32_t c) {
-  return c < 0x80 && !((c >= '0' && c <= '9') || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'));
-}
-static uint32_t mirrored(uint32_t c) {
-  switch (c) { case '(': return ')'; case ')': return '('; case '[': return ']'; case ']': return '[';
-               case '{': return '}'; case '}': return '{'; case '<': return '>'; case '>': return '<'; }
-  return c;
-}
+/* Right to left: a simplified Unicode bidi in bidi_line.h (the line's side
+ * from its first letter; Latin words and numbers inside Arabic stay left to
+ * right; brackets mirrored). */
+#define BIDI_RTL(c) (((c) >= 0x600 && (c) <= 0x6ff) || ((c) >= AR_PUA && (c) < AR_PUA + AR_GLYPHS))
+#include "bidi_line.h"
 unsigned visual_order(uint16_t *cp, unsigned n) {
-  unsigned any = 0;
-  for (unsigned i = 0; i < n; ) {
-    if (!is_rtl(cp[i])) { i++; continue; }
-    any = 1;
-    unsigned last = i, j = i + 1;
-    while (j < n && (is_rtl(cp[j]) || is_neutral(cp[j]))) { if (is_rtl(cp[j])) last = j; j++; }
-    for (unsigned a = i, z = last; a < z; a++, z--) { uint16_t t = cp[a]; cp[a] = cp[z]; cp[z] = t; }
-    for (unsigned a = i; a <= last; a++) cp[a] = (uint16_t)mirrored(cp[a]);
-    i = last + 1;
-  }
-  return any;
+  static uint8_t lv[256];
+  if (n > sizeof lv) n = sizeof lv;
+  return (unsigned)bidi_line(cp, lv, 0, n, -1);
 }
 
 /* Text with Arabic letters in it: shaped (joined forms) and put in visual
