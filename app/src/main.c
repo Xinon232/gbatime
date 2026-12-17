@@ -1236,7 +1236,7 @@ static void hint_again(void) {
 }
 
 /* ---- lock ---- */
-#define LOCK_HINT "Hold START / SELECT to unlock"
+#define LOCK_HINT "Hold START or SELECT to unlock"
 #define RGB(r, g, b) ((uint16_t)((r) | (g) << 5 | (b) << 10))
 #define C_ORANGE RGB(31, 15, 0)
 
