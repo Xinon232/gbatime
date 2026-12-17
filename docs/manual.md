@@ -1,4 +1,4 @@
-# gbatime 7.0
+# gbatime 40.0
 
 ## Instruction manual
 
@@ -168,7 +168,8 @@ is at the top right. SELECT opens the Settings from here too.
 
 ## Lock
 
-**L+R** locks gbatime: all keys do nothing, except **START held for
+**L+R** locks gbatime, on the clock, the stopwatch, the countdown and in
+Settings and its lists too (unlocking goes back to where you were): all keys do nothing, except **START held for
 1 second**, which unlocks. Alarms and the countdown still ring while
 locked; A or B work then as usual, and the lock comes back afterwards.
 
@@ -265,7 +266,7 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 7.0 by halimj (halimj.itch.io), GPL-3.0-or-later (with an additional
+gbatime 40.0 by halimj (halimj.itch.io), GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are

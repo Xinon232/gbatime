@@ -58,6 +58,10 @@ static int latin(const char *s) {
 }
 
 int (*ui_tick)(void);
+void (*ui_lock)(void);
+static int lr_chord(unsigned p, unsigned h) {
+  return ui_lock && (h & (KEY_L | KEY_R)) == (KEY_L | KEY_R) && (p & (KEY_L | KEY_R));
+}
 const char *(*ui_clock)(void);
 static char hdr_right[24];
 
@@ -271,6 +275,7 @@ unsigned list_run(struct list *l) {
     if (ui_clock && strcmp(ui_clock(), hdr_right)) ui_header(l->title, 0);
     unsigned p = input_frame(), h = input_held;
     if (l->lock && (h & (KEY_L | KEY_R)) == (KEY_L | KEY_R) && (p & (KEY_L | KEY_R))) return LIST_LOCK;
+    if (lr_chord(p, h)) { ui_lock(); input_reset(); list_draw(l); continue; }
     unsigned k = p & l->exits;
     if (k & KEY_A) return KEY_A;
     if (k) return k & -k;
@@ -358,6 +363,7 @@ int ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned 
       wait_frame();
       if (ui_tick && ui_tick()) { input_reset(); break; }
       unsigned p = input_frame();
+      if (lr_chord(p, input_held)) { ui_lock(); input_reset(); break; }
       if (p & KEY_B) return 0;
       if ((p & KEY_A) && pg + 1 == pages) return 1;   /* (5.1: the last About page opens Secret Settings) */
       if ((p & KEY_RIGHT) && pg + 1 < pages) { pg++; break; }

@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "7.0"
+#define VERSION "40.0"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -1236,7 +1236,7 @@ static void hint_again(void) {
 }
 
 /* ---- lock ---- */
-#define LOCK_HINT "Hold START to unlock (SELECT: night)"
+#define LOCK_HINT "Hold START / SELECT to unlock"
 #define RGB(r, g, b) ((uint16_t)((r) | (g) << 5 | (b) << 10))
 #define C_ORANGE RGB(31, 15, 0)
 
@@ -1321,7 +1321,8 @@ static void lock_big(const struct lock_look *k, int full) {
     fmt_hms(u, cd_state != CD_IDLE ? (cd_left_ms() + 999) / 1000 : sw_ms() / 1000);
     font_draw(info_font(), x, 103, u, k->fg);
   }
-  small_draw(x, 136, "Hold START", k->dim);
+  small_draw(x, 126, "Hold START", k->dim);
+  small_draw(x, 136, "or SELECT", k->dim);
   small_draw(x, 146, "to unlock", k->dim);
 }
 
@@ -1620,6 +1621,7 @@ int main(void) {
   }
   sound_boost(boost_level());
   ui_tick = app_tick;
+  ui_lock = lock_screen;
   ui_idle = sound_idle;
   s->state = ST_PICKER;
   int rr = -1;

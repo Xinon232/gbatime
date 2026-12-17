@@ -365,6 +365,13 @@ def t_lock(c):
     d = c.run(img, keys(set_time(8, 59), 'w20:', '+20:L+R:4', 'w24:', 'w25:', '+60:A', 'w24:', '+30:START:70', 'w20:', '+30:'), max_frames=frames(120))
     check('lock: an alarm rings and stops; back to the lock; START held 1 s unlocks', d['alarms_fired'] == 1 and d['screen'] == SCR['CLOCK']
           and d['locked'] == 0, f"screen {d['screen']}")
+    # 40.0: L + R locks in Settings and its pages too; unlocking goes back there
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+20:L+R:4', 'w24:', '+30:START:70', 'w6:', '+30:'),
+              max_frames=frames(40))
+    check('lock: L + R in Settings locks; START held unlocks back to Settings', d['screen'] == SCR['SETTINGS'] and d['locked'] == 0
+          and d['sel'] == 1, f"screen {d['screen']} sel {d['sel']}")
+    d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+20:A', 'w32:', '+30:L+R:4', 'w24:', '+30:'), max_frames=frames(30))
+    check('lock: L + R in a Settings page locks', d['screen'] == SCR['LOCK'] and d['locked'] == 1, f"screen {d['screen']}")
 
 
 LOCK_STYLES = ['Clock light', 'Clock dark', 'Analog clock light', 'Analog clock dark', 'Big clock light', 'Big clock dark', 'Black']

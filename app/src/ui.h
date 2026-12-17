@@ -54,6 +54,8 @@ int ui_pages(const char *const *titles, const char *const (*lines)[9], unsigned 
 /* Called every refresh by the list and page loops: returns 1 when it took
  * the screen (an alarm rang), then the list draws itself again. */
 extern int (*ui_tick)(void);
+/* 40.0: L+R in any list or About page shows the lock screen (main.c). */
+extern void (*ui_lock)(void);
 /* Work done while waiting for the next refresh (1: did some, ask again). */
 extern int (*ui_idle)(void);
 /* The header's right side when a screen gives none (the time). */
