@@ -721,7 +721,7 @@ def t_pick_stays(c):
 
 def t_settings(c):
     img = c.card(save=common.save_bytes(alarms=[(7 * 60, 1, '')]))
-    # SELECT: Settings (Set time, General, Alarms, Display, About); General > Time format -> 6:56 pm; Alarms > Snooze -> 2 min; back
+    # SELECT: Settings (Set time, General, Alarms, Display, Credits); General > Time format -> 6:56 pm; Alarms > Snooze -> 2 min; back
     k = [set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', 'w32:', '+20:DOWN', '+10:A', 'w7:', '+20:DOWN', '+10:A', '+10:B', 'w32:', '+20:B', 'w6:',
          '+20:DOWN', '+10:A', 'w33:', '+20:A', 'w7:', '+20:UP', '+10:A', '+10:B', 'w33:', '+20:B', 'w6:', '+20:B', 'w20:', '+30:']
     d = c.run(img, keys(*k), max_frames=frames(40))

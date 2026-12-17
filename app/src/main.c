@@ -16,7 +16,7 @@
  * - L + R locks (the screen stays on, dark, with the time; the keys do
  *   nothing) until START is held 1 s; an alarm still rings.
  * - Settings: Set time, Time format (18:56 / 6:56 pm), Snooze, Countdown
- *   sound, Clock correction (seconds a day), About. */
+ *   sound, Clock correction (seconds a day), Credits. */
 #include <stdint.h>
 #include <string.h>
 #include "alloc_hint.h"
@@ -38,7 +38,7 @@
 #include "stats.h"
 #include "ui.h"
 
-#define VERSION "6.9"
+#define VERSION "7.0"
 #define HOLD 60u                  /* refreshes: a key held 1 s */
 #define RING_MS (5u * 60000u)     /* an unanswered alarm rings this long */
 #define REPEAT_FIRST 24u
@@ -824,7 +824,7 @@ static const char *const lock_short[LOCK_STYLES] = {"Clock light", "Clock dark",
 /* ---- settings ---- */
 /* 6.0: in categories, like gbaplanner. On top: Set time (only while the
  * real-time clock is Off: with it On the flashcart sets the time), then the
- * pages General, Alarms, Display, and About. */
+ * pages General, Alarms, Display, and Credits. */
 enum { I_TIME, I_GENERAL, I_ALARMS, I_DISPLAY, I_ABOUT, I_RTC, I_FORMAT, I_FONT, I_CORR, I_SNOOZE, I_VOLUME, I_CDSOUND, I_LOCK, I_INFO, I_SECONDS };
 static const uint8_t page_general[] = {I_RTC, I_FORMAT, I_CORR};
 static const uint8_t page_alarms[] = {I_SNOOZE, I_VOLUME, I_CDSOUND};
@@ -861,20 +861,23 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
     fmt_s(t, " s a day");
     break;
   }
-  default: fmt_s(t, "About"); o->flags |= RF_SEP; break;
+  default: fmt_s(t, "Credits"); o->flags |= RF_SEP; break;
   }
 }
 
-static const char *const about_titles[4] = {"About", "Controls", "Controls", "Sounds and the time"};
-static const char *const about_lines[4][9] = {
-    {"gbatime " VERSION, "An alarm clock for the GBA.", "halimj, 2026. GPL-3.0.", "#The digits: Inter (SIL OFL 1.1).", "#Built-in sounds: CC0 (manual).",
-     "#MP3: Helix (RealNetworks RPSL).", "#SD card: gbaSD and FatFs.", "#Fonts: SuperFW, 5x7.", "#Keep the GBA switched on."},
+static const char *const about_titles[5] = {"Credits", "Controls", "Controls", "Sounds and the time", "Parts made by others"};
+static const char *const about_lines[5][9] = {
+    {"gbatime " VERSION, "(c) 2026 halimj", "GPL-3.0-or-later with", "Helix linking permission", "No warranty.",
+     "#Source:", "github.com/Xinon232/gbatime", "#More apps:", "halimj.itch.io"},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: edit alarm (as hold A)", "L / R: stopwatch, countdown",
      "#Everywhere", "SELECT: settings, L + R: lock", "Hold B 1 s: back to the clock", "Hold START 1 s: unlock"},
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", ""},
     {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
      "#The time", "Carts with a clock: the time", "comes from it (Settings,", "General). Others: set it at", "every start."},
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", "#SD card: gbaSD and FatFs",
+     "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam by Imad AlFil,", "CC BY 4.0", "#Base: gbavideo, gbamp3",
+     "More in NOTICES.md"},
 };
 
 /* Real-time clock Off -> On: the clock is read at once; it stays Off when
@@ -980,7 +983,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
       }
       break;
     }
-    default: ui_pages(about_titles, about_lines, 4, SCR_ABOUT); break;
+    default: ui_pages(about_titles, about_lines, 5, SCR_ABOUT); break;
     }
   }
 }

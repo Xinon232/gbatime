@@ -1,6 +1,6 @@
 # Credits and licences
 
-gbatime is by **halimj** (halimj.itch.io, halimj.itch.io),
+gbatime is by **halimj** (halimj.itch.io),
 **GPL-3.0-or-later** (see `LICENSE`), with the additional permission below.
 Files written for this project start with "halimj, 2026.
 GPL-3.0-or-later."
@@ -49,6 +49,14 @@ halimj grants the same additional permission for his files in
 - **SuperFW font renderer, UTF-8 helpers and font data** by David Guillen
   Fandos, **GPL-3.0-or-later** (`app/vendor/superfw_font`, see its
   `NOTICE.txt`).
+
+## Arabic letters
+
+`app/src/arabic_data.h` is made by `tools/make_arabic.py` from **Ghoulam
+Regular**, (c) 2025 Imad AlFil / mloukhiyye
+(https://mloukhiyye.itch.io/ghoulam-arabic-pixel-art-font-version-1),
+**CC BY 4.0** (https://creativecommons.org/licenses/by/4.0/); copy in
+`app/vendor/ghoulam`. Changed: turned into bitmap glyphs for the GBA.
 
 ## The clock's digits
 

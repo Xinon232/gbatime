@@ -1,4 +1,4 @@
-# gbatime 6.9
+# gbatime 7.0
 
 ## Instruction manual
 
@@ -245,7 +245,7 @@ and the list stays open; B goes back.
 | Lock screen | the design of the locked screen (see *Lock*) |
 | Display seconds | On (default) or Off: the seconds on all lock screens |
 | Timer text size | how big the next alarm and a running countdown or stopwatch show: Small (the default), Medium or Big, the same three sizes as gbavideo's subtitles. On the clock the countdown or stopwatch is at the top (Small beside the title, Medium and Big in place of it) and the next alarm under the time; on every lock screen both are the lines under the time. A line too long for its size is shown a size smaller |
-| About | version, controls, credits |
+| Credits | version, license and source, controls, the parts made by others |
 
 ```screens
 05-settings Settings
@@ -254,7 +254,7 @@ and the list stays open; B goes back.
 21-settings-alarms Alarms
 22-settings-display Display
 23-clock-inter The clock with the Inter clock font
-08-about About
+08-about Credits
 09-controls Controls
 ```
 
@@ -265,12 +265,14 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 6.9 by halimj, GPL-3.0-or-later (with an additional
+gbatime 7.0 by halimj (halimj.itch.io), GPL-3.0-or-later (with an additional
 permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
 (SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
 MP3 decoder (RealNetworks Public Source License). The clock's digits are
 drawn from the Inter font (SIL Open Font License 1.1). The built-in
 music (the sounds *Morning* and *Motivation*) is "Good Morning" by Cakeflaps @ You're Perfect Studio and
 "Motivation To Wake Up" by Alex McCulloch / Pro Sensory (both
-OpenGameArt.org, CC0). The full
-credits are in `NOTICES.md`.
+OpenGameArt.org, CC0). Arabic letters use the Ghoulam font by Imad AlFil
+(mloukhiyye.itch.io, CC BY 4.0). Source code:
+github.com/Xinon232/gbatime. No warranty. The full credits are in
+`NOTICES.md`.
