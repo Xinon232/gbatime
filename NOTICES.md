@@ -70,3 +70,31 @@ the font file itself is not distributed.
 The alarm sounds "Morning" and "Motivation" (the default): "Good Morning" by **Cakeflaps @ You're Perfect Studio** (OpenGameArt.org),
 used under **CC0 1.0**, and "Motivation To Wake Up" by **Alex McCulloch /
 Pro Sensory** (OpenGameArt.org), **CC0 1.0**; see `assets/README.md`.
+The DS build carries smaller copies of the same two pieces
+(`app/data/ds/*.mp3`, mono 32 kHz, made by `tools/make_music.py --ds`).
+
+## Nintendo DS and 3DS builds
+
+- **Nintendo DS** (`nds/`): BlocksDS libnds and its ARM7 core (Antonio Nino
+  Diaz and others, zlib license, https://github.com/blocksds/sdk). The file
+  system is gbaSD's FatFs, as on the GBA.
+- **Nintendo 3DS** (`3ds/`): libctru (smea, fincs, WinterMute and others,
+  zlib license, https://github.com/devkitPro/libctru), built with devkitPro /
+  devkitARM. `app/port/ff_3ds.c` (halimj) replaces FatFs there.
+- `app/port/` (halimj): the DS and 3DS sides, after gbawiki's and gbavideo's
+  ports (screens, keys, the lid, the sound output); the 3DS sound decoders'
+  glue (`ext_*.c`) and the 16-bit resampler (`song_rs.c`) come from gbavideo.
+- The icons (`nds/icon.bmp`, `3ds/icon.png`, `3ds/banner.png`) are made by
+  `tools/make_icons.py` (halimj).
+- **3DS sound formats** (`app/vendor/formats`, gbamp3's copies, as in gbavideo; linked
+  only into the 3DS build, for alarm sounds in AAC / M4A, Ogg Vorbis, Opus,
+  FLAC and WAV):
+  - Helix AAC decoder: **Helix DNA Client technology included. Copyright (c)
+    RealNetworks, Inc., 1995-2005. All rights reserved.** RealNetworks Public
+    Source License 1.0; by Jon Recker and Ken Cooke; the Arduino version
+    (arduino-libhelix, Phil Schatzmann), with gbamp3's small stand-in headers.
+  - libopus 1.5.2, libogg 1.3.5 and opusfile 0.12: Xiph.Org Foundation and
+    contributors, BSD 3-clause licenses (their `COPYING` files).
+  - stb_vorbis (Sean Barrett): public domain or MIT (its `LICENSE`).
+  - dr_flac and dr_wav (David Reid, dr_libs): public domain or MIT-0 (its
+    `LICENSE`).

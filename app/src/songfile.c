@@ -25,7 +25,14 @@ static unsigned ends_ci(const char *s, const char *e) {
   return 1;
 }
 
+#ifdef GBT_FORMATS
+#include "ext_audio.h"
+unsigned sf_kind_of(const char *name) {
+  return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gac") ? SONG_GAC : ext_kind(name) ? SONG_EXT : SONG_NONE;
+}
+#else
 unsigned sf_kind_of(const char *name) { return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gac") ? SONG_GAC : SONG_NONE; }
+#endif
 unsigned sf_kind(void) { return kind; }
 const struct GacInfo *sf_gac(void) { return &gac; }
 const struct MP3Header *sf_mp3_first(void) { return have_first ? &first : 0; }

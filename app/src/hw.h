@@ -2,6 +2,31 @@
 #ifndef GBV_HW_H
 #define GBV_HW_H
 #include <stdint.h>
+#ifdef GBT_PORT
+/* The DS and 3DS (app/port): no GBA registers; the keys in the GBA's bits,
+ * a 16.76 MHz counter, halt() waits for the next refresh. */
+#include "port.h"
+#define KEY_A 0x0001u
+#define KEY_B 0x0002u
+#define KEY_SELECT 0x0004u
+#define KEY_START 0x0008u
+#define KEY_RIGHT 0x0010u
+#define KEY_LEFT 0x0020u
+#define KEY_UP 0x0040u
+#define KEY_DOWN 0x0080u
+#define KEY_L 0x0200u
+#define KEY_R 0x0100u
+#define CYCLES_PER_LINE 1232u
+#define CYCLES_PER_REFRESH 280896u
+#define CPU_HZ 16777216u
+#define IWRAM_CODE
+#define IWRAM_BSS
+#define IRQ_SAVE() unsigned ime_ = port_irq_off()
+#define IRQ_RESTORE() port_irq_restore(ime_)
+static inline uint32_t cycles(void) { return port_ticks(); }
+static inline void halt(void) { port_halt(); }
+static inline unsigned keys_held(void) { return port_keys(); }
+#else
 
 #define R16(a) (*(volatile uint16_t *)(a))
 #define R32(a) (*(volatile uint32_t *)(a))
@@ -75,5 +100,8 @@ static inline void halt(void) {
 }
 
 static inline unsigned keys_held(void) { return ~R16(REG_KEYINPUT) & 0x3FFu; }
+#define IRQ_SAVE() uint16_t ime_ = R16(REG_IME); R16(REG_IME) = 0
+#define IRQ_RESTORE() R16(REG_IME) = ime_
 
+#endif
 #endif

@@ -2,6 +2,7 @@
 #ifndef GBV_AUDIO_OUT_H
 #define GBV_AUDIO_OUT_H
 #include <stdint.h>
+#include "smp.h"
 #define AUDIO_RING 16384u   /* bytes = samples; 0.90 s at 18157 Hz, 0.50 s at 32768 Hz */
 extern volatile uint32_t audio_wr, audio_rd, audio_debt, vblank_count;
 extern uint32_t audio_wr_abs;   /* sound position (samples from the file's start) of audio_wr */
@@ -17,7 +18,7 @@ unsigned audio_queued(void);
 /* Adds n samples; abs_end is the sound position after them. */
 /* 9-bit sound (2.0): every sample is two signed 8-bit halves, a for
  * DirectSound A and b for B (both at 100%: a + b is heard). */
-void audio_push(const int8_t *a, const int8_t *b, unsigned n, uint32_t abs_end);
+void audio_push(const gbv_smp *a, const gbv_smp *b, unsigned n, uint32_t abs_end);
 /* Sound position of the next sample the interrupt will hand to the FIFO. */
 uint32_t audio_abs_rd(void);
 /* While stopped: makes abs the next sample to play (drops what is before it,

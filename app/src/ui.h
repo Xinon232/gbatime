@@ -17,7 +17,12 @@
 #define C_LIGHT 0x5ef7  /* greyed (unavailable) rows */
 #define ROW_Y 16
 #define ROW_H 16
+#ifdef GBT_PORT
+#include "screen.h"
+#define ROWS ((unsigned)(SCR_H - ROW_Y) / ROW_H)   /* the DS 11, the 3DS 14 */
+#else
 #define ROWS 9
+#endif
 
 enum { RF_GREY = 1, RF_FOLDER = 2, RF_SEP = 4, RF_CHECK = 8, RF_SUB = 16 };   /* RF_SUB: a grey subheading */
 struct row {

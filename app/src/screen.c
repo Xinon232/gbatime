@@ -3,15 +3,23 @@
 #include "hw.h"
 #include "stats.h"
 
+#ifdef GBT_PORT
+/* The DS and 3DS (app/port): the two pages are the console's (port_copy);
+ * the page shown and its palette switch at the next refresh as on the GBA. */
+int scr_w, scr_h;
+unsigned ui_resized;
+#else
+
 #define PAGE(i) ((volatile uint32_t *)(0x06000000u + (i) * 0xA000u))
 #define BG_PAL ((volatile uint16_t *)0x05000000u)
 #define CHUNK_ROWS 4u            /* rows a DMA: 240 words, ~1700 cycles, so the sound's interrupt is not held up */
+#endif
 
-uint8_t scr[160 * 240] __attribute__((aligned(4)));
+uint8_t scr[SCR_H_MAX * SCR_W_MAX] __attribute__((aligned(4)));
 static uint16_t pal[256];
 static uint8_t taken[256];
 static volatile unsigned pal_new, flip_pending;
-static int lo[2] = {0, 0}, hi[2] = {160, 160};          /* each page's rows still to copy */
+static int lo[2] = {0, 0}, hi[2] = {SCR_H_MAX, SCR_H_MAX};          /* each page's rows still to copy */
 static uint16_t cache_c[4];
 static uint8_t cache_i[4], cache_ok[4], cache_next;
 
@@ -19,7 +27,7 @@ static void free_unused(void) {
   while (flip_pending) halt();                            /* (the page about to show is scr as it was) */
   uint8_t used[256] = {0};
   const uint32_t *p = (const uint32_t *)scr;
-  for (unsigned i = 0; i < 160 * 240 / 4; i++) {
+  for (unsigned i = 0; i < (unsigned)(SCR_H * SCR_W) / 4; i++) {
     uint32_t v = p[i];
     used[v & 255] = used[v >> 8 & 255] = used[v >> 16 & 255] = used[v >> 24] = 1;
   }
@@ -84,7 +92,7 @@ found:
 
 void scr_dirty(int y0, int y1) {
   if (y0 < 0) y0 = 0;
-  if (y1 > 160) y1 = 160;
+  if (y1 > SCR_H) y1 = SCR_H;
   if (y0 >= y1) return;
   for (unsigned p = 0; p < 2; p++) {
     if (lo[p] >= hi[p]) { lo[p] = y0; hi[p] = y1; continue; }
@@ -93,6 +101,35 @@ void scr_dirty(int y0, int y1) {
   }
 }
 
+#ifdef GBT_PORT
+void scr_mode(void) {
+  unsigned ime = port_irq_off();
+  port_palette(pal);
+  pal_new = 0;
+  port_irq_restore(ime);
+}
+
+void scr_present(void) {
+  if (flip_pending) return;
+  unsigned h = port_page_shown() ^ 1;                     /* the hidden page */
+  if (lo[h] >= hi[h]) return;
+  port_copy(h, (unsigned)lo[h], (unsigned)hi[h], scr);
+  lo[h] = SCR_H_MAX;
+  hi[h] = 0;
+  flip_pending = 1;
+  STATS->presents++;
+}
+
+void scr_vblank(void) {                                   /* (the port's refresh, under port_irq_off) */
+  if (!flip_pending) return;
+  if (pal_new) {
+    port_palette(pal);
+    pal_new = 0;
+  }
+  port_flip();
+  flip_pending = 0;
+}
+#else
 void scr_mode(void) {
   /* Only once, into the mode: afterwards only the VBlank interrupt changes
    * the register (a read and write here with that interrupt in between put
@@ -133,3 +170,4 @@ IWRAM_CODE void scr_vblank(void) {
   R16(REG_DISPCNT) = (uint16_t)((R16(REG_DISPCNT) ^ 0x10) & ~0x80u);
   flip_pending = 0;
 }
+#endif

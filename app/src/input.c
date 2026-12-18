@@ -23,22 +23,20 @@ IWRAM_CODE uint32_t keys_debounce(uint32_t raw) {   /* in RAM: the sound interru
   return keys_db_state;
 }
 unsigned keys_debounced(void) {
-  uint16_t ime = R16(REG_IME);
-  R16(REG_IME) = 0;
+  IRQ_SAVE();
   uint32_t raw = keys_held();
   uint32_t k = (raw == keys_db_state && raw == keys_db_raw) ? raw : keys_debounce(raw);
-  R16(REG_IME) = ime;
+  IRQ_RESTORE();
   return k;
 }
 
 void input_guard(void) { guard = 1; quiet_since = vblank_count; STATS->guard = 1; }
 
 static unsigned take_seen(void) {
-  uint16_t ime = R16(REG_IME);
-  R16(REG_IME) = 0;
+  IRQ_SAVE();
   unsigned s = keys_seen;
   keys_seen = 0;
-  R16(REG_IME) = ime;
+  IRQ_RESTORE();
   return s;
 }
 

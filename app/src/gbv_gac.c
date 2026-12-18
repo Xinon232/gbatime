@@ -13,7 +13,7 @@
 #include "boost.h"
 #include "gbv_gac_tables.h"
 
-#ifdef GBV_HOST
+#if defined(GBV_HOST) || defined(GBT_PORT)
 #define CODE
 #define TABLE
 #define FASTDATA
@@ -91,7 +91,7 @@ static CODE void residuals(struct rd *r, int32_t *q) {
 
 /* x[i] = clamp16(((2048 + sum c[k] x[i-1-k]) mod 2^32) >> 12 + q[i]) for 32 samples (x[-8..-1]: history). */
 static CODE void synth(int32_t *x, const int32_t *c, const int32_t *q, unsigned order) {
-#ifdef GBV_HOST
+#if defined(GBV_HOST) || defined(GBT_PORT)
   (void)order;
   for (int i = 0; i < 32; i++) {
     uint32_t a = 2048;
@@ -129,18 +129,22 @@ static CODE void decode(const uint8_t *src, unsigned bytes, unsigned n, emit_fn 
   }
 }
 
-struct out9 { int8_t *a, *b; int g, err; };
+struct out9 { gbv_smp *a, *b; int g, err; };
 static CODE void emit9(const int32_t *x, unsigned n, void *ctx) {
   struct out9 *o = ctx;
-  int8_t *a = o->a, *b = o->b;
+  gbv_smp *a = o->a, *b = o->b;
   int g = o->g, err = o->err;
   /* 9 bits, noise shaped (gbv_audio.c SHAPE); four samples a word (the
    * halves go to EWRAM, where a byte store costs as much as a word) */
+#ifdef GBT_PORT
+#define SH9(v, ha, hb) { int y_ = clamp16(v); ha = y_ >> 1; hb = y_ - ha; }
+#else
 #define SH9(v, ha, hb) { int y_ = (v) + err; \
     if (y_ > 32511) y_ = 32511; else if (y_ < -32768) y_ = -32768; \
     int q_ = (y_ + 64) >> 7; err = y_ - (q_ << 7); ha = q_ >> 1; hb = q_ - ha; }
+#endif
   unsigned i = 0;
-#ifndef GBV_HOST
+#if !defined(GBV_HOST) && !defined(GBT_PORT)
   if (g == 256 && !(((uintptr_t)a | (uintptr_t)b) & 3)) {     /* (ARM: gbv_gac_arm.S) */
     int32_t e = err;
     gbv_gac_shape9(x, n >> 2, (uint32_t *)a, (uint32_t *)b, &e);
@@ -148,6 +152,7 @@ static CODE void emit9(const int32_t *x, unsigned n, void *ctx) {
     i = n & ~3u;
   }
 #endif
+#ifndef GBT_PORT
   if (i == 0 && !(((uintptr_t)a | (uintptr_t)b) & 3)) {
     uint32_t *wa = (uint32_t *)a, *wb = (uint32_t *)b;
     for (; i + 4 <= n; i += 4) {
@@ -161,16 +166,17 @@ static CODE void emit9(const int32_t *x, unsigned n, void *ctx) {
       *wb++ = (uint32_t)(b0 & 255) | (uint32_t)(b1 & 255) << 8 | (uint32_t)(b2 & 255) << 16 | (uint32_t)b3 << 24;
     }
   }
+#endif
   for (; i < n; i++) {
     int ha, hb;
     SH9(g == 256 ? x[i] : boost_apply(x[i], g), ha, hb)
-    a[i] = (int8_t)ha; b[i] = (int8_t)hb;
+    a[i] = (gbv_smp)ha; b[i] = (gbv_smp)hb;
   }
 #undef SH9
   o->a += n; o->b += n; o->err = err;
 }
 
-void gbv_gac_decode(const uint8_t *src, unsigned bytes, unsigned n, int8_t *a, int8_t *b, int g, int32_t *err) {
+void gbv_gac_decode(const uint8_t *src, unsigned bytes, unsigned n, gbv_smp *a, gbv_smp *b, int g, int32_t *err) {
   struct out9 o = {a, b, g, *err};
   decode(src, bytes, n, emit9, &o);
   *err = o.err;
@@ -219,7 +225,7 @@ void gbv_gacblk_begin(struct gbv_gacblk *g, const uint8_t *b, unsigned channels,
 
 /* Up to `units` units (64 frames each) as 9-bit output; returns the samples
  * written to a / b (frames skipped after a seek are decoded, not written). */
-CODE unsigned gbv_gacblk_units(struct gbv_gacblk *g, unsigned units, int8_t *a, int8_t *b, int gain, int32_t *err) {
+CODE unsigned gbv_gacblk_units(struct gbv_gacblk *g, unsigned units, gbv_smp *a, gbv_smp *b, int gain, int32_t *err) {
   struct rd r = {g->acc, g->cnt, g->p, g->end, g->idx_m};
   int32_t q[32], *x = g->x;
   struct out9 o = {a, b, gain, *err};

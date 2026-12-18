@@ -8,7 +8,7 @@
 #ifndef GBT_SOUND_H
 #define GBT_SOUND_H
 
-enum { SND_NONE, SND_DEFAULT, SND_MP3, SND_GAC };
+enum { SND_NONE, SND_DEFAULT, SND_MP3, SND_GAC, SND_EXT };   /* SND_EXT: the 3DS's other formats */
 /* name: a file name in /gbatime, or "" for the built-in alarm. Returns the
  * kind that plays (SND_DEFAULT when the file failed). */
 unsigned sound_start(const char *name);

@@ -14,6 +14,14 @@
 #include "song_rs.h"
 #include "songfile.h"
 #include "stats.h"
+#ifdef GBT_FORMATS
+#include "ext_audio.h"
+#endif
+#ifdef GBT_PORT
+#define SOUNDBIAS(v) ((void)0)        /* (the GBA's sound bias register: not on the DS and 3DS) */
+#else
+#define SOUNDBIAS(v) (R16(0x04000088) = (uint16_t)(v))
+#endif
 
 #define FILL_TARGET 8192u        /* samples ahead (0.25 s at 32768 Hz) */
 #define OUT_MAX 4096u
@@ -49,7 +57,7 @@ static uint8_t arena[ARENA_BYTES] __attribute__((aligned(8)));
 static int16_t pcm[2304] __attribute__((aligned(4)));
 static uint16_t huff[(HUFF_BYTES + 1) / 2] __attribute__((aligned(4)));
 static uint8_t fbuf[SF_BUFFER] __attribute__((aligned(4)));
-static int8_t oa[OUT_MAX] __attribute__((aligned(4))), ob[OUT_MAX] __attribute__((aligned(4)));
+static gbv_smp oa[OUT_MAX] __attribute__((aligned(4))), ob[OUT_MAX] __attribute__((aligned(4)));
 static unsigned arena_used;
 
 void *helix_malloc(int n) {
@@ -104,6 +112,9 @@ static void decoder_start(void) {
 
 /* The file from its start again: 0, or -1. */
 static int rewind_file(void) {
+#ifdef GBT_FORMATS
+  if (kind == SND_EXT) { ext_close(); if (ext_open(path, ext_kind(path))) return -1; memset(&rs, 0, sizeof rs); return 0; }
+#endif
   if (kind == SND_GAC) {
     uint32_t f0;
     if (sf_gac_seek(0, &f0) < 0) return -1;
@@ -144,6 +155,21 @@ static int decode_one(void) {
     n = gbv_gacblk_units(&gb, 16, oa, ob, gain, &err9);
     if (!gb.left) { have_block = 0; gb.skip = 0; }
     s->song_frames++;
+#ifdef GBT_FORMATS
+  } else if (kind == SND_EXT) {                       /* the 3DS: FLAC, WAV, OGG, Opus, AAC at their rate, mixed to mono */
+    static int16_t ib[1152 * 2], mono[1152];
+    int fr = ext_read(ib, 1152);
+    if (fr <= 0) return fr;
+    for (int i = 0; i < fr; i++) mono[i] = (int16_t)((ib[2 * i] + ib[2 * i + 1]) >> 1);
+    rs.step = ext_rate();
+    rs.scale = reload == 380 ? 44151u : 32768u;
+    rs.shift = 1;
+    rs.gain = gain;
+    rs.err = err9;
+    n = song_resample(&rs, mono, (unsigned)fr, oa, ob, OUT_MAX);
+    err9 = rs.err;
+    s->song_frames++;
+#endif
   } else {
     uint8_t *f;
     unsigned bytes;
@@ -176,6 +202,9 @@ static int decode_one(void) {
 
 static void close_file(void) {
   if ((kind == SND_MP3 && !rom_start) || kind == SND_GAC) sf_close();
+#ifdef GBT_FORMATS
+  if (kind == SND_EXT) ext_close();
+#endif
   rom_start = 0;
   huffTablePtr = huffTable;
 }
@@ -199,7 +228,7 @@ static void use_default(void) {
   audio_stop();
   wr_abs = 0;
   audio_reset(0);
-  R16(0x04000088) = 0x0200;
+  SOUNDBIAS(0x0200);
   kind = SND_NONE;
   gain = GAIN;
   fell_back = 1;
@@ -256,6 +285,15 @@ unsigned sound_start(const char *name) {
     strcat(path, name);
     memcpy(huff, huffTable, HUFF_BYTES);          /* (EWRAM: faster than ROM) */
     huffTablePtr = huff;
+#ifdef GBT_FORMATS
+    if (k == SONG_EXT) {
+      if (ext_open(path, ext_kind(path)) == 0) {
+        kind = SND_EXT;
+        reload = ext_rate() >= 44100 ? 380 : 512;  /* 44.1 / 48 kHz files at 44151 Hz, others at 32768 Hz */
+        memset(&rs, 0, sizeof rs);
+      } else STATS->snd_errors++;
+    } else
+#endif
     if (sf_open(path, k, fbuf) == 0) {
       if (k == SONG_GAC) {
         kind = SND_GAC;
@@ -276,7 +314,7 @@ unsigned sound_start(const char *name) {
   }
   if (!kind) use_default();
   STATS->snd_kind = kind;
-  R16(0x04000088) = (uint16_t)(reload == 380 ? 0x4200 : 0x0200);
+  SOUNDBIAS(reload == 380 ? 0x4200 : 0x0200);
   sound_pump();
   return fell_back ? SND_DEFAULT : kind;
 }
@@ -287,7 +325,7 @@ void sound_stop(void) {
   close_file();
   kind = SND_NONE;
   STATS->snd_kind = 0;
-  R16(0x04000088) = 0x0200;
+  SOUNDBIAS(0x0200);
 }
 
 unsigned sound_kind(void) { return kind; }

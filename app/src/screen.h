@@ -8,7 +8,23 @@
 #define GBT_SCREEN_H
 #include <stdint.h>
 
-extern uint8_t scr[160 * 240];
+#ifdef GBT_PORT
+/* The DS and 3DS (app/port): the screen in use, 256 x 192 (DS), 320 x 240
+ * (3DS bottom) or 400 x 240 (3DS top); scr is SCR_W wide. */
+extern int scr_w, scr_h;
+#define SCR_W scr_w
+#define SCR_H scr_h
+#define SCR_W_MAX 400
+#define SCR_H_MAX 240
+/* 1 once after the screen changed size (the 3DS's X switch): redraw, lay out again */
+extern unsigned ui_resized;
+#else
+#define SCR_W 240
+#define SCR_H 160
+#define SCR_W_MAX 240
+#define SCR_H_MAX 160
+#endif
+extern uint8_t scr[SCR_H_MAX * SCR_W_MAX];
 /* The palette entry of a 15-bit colour (new ones are taken as needed; when
  * all 256 are taken, those no longer on the screen are freed). */
 unsigned scr_color(uint16_t c);

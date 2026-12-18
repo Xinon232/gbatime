@@ -4,6 +4,9 @@
 #include "ff.h"
 #include "font.h"
 #include "stats.h"
+#ifdef GBT_FORMATS
+#include "ext_audio.h"
+#endif
 
 struct entry { uint32_t name, size_lo, size_hi, dir; };
 /* EWRAM: entries, the sorted order, a merge buffer, the names. */
@@ -51,7 +54,11 @@ unsigned browse_scan(const char *path, unsigned kind) {
     if ((fno.fattrib & AM_HID) || fno.fname[0] == '.' || same_ci(fno.fname, "GBATIME.SYS")) continue;
     int d = (fno.fattrib & AM_DIR) != 0;
     if (d && kind == BROWSE_FILES) continue;
-    if (!d && !ends_with(fno.fname, ".mp3") && !ends_with(fno.fname, ".gac")) continue;
+    if (!d && !ends_with(fno.fname, ".mp3") && !ends_with(fno.fname, ".gac")
+#ifdef GBT_FORMATS
+        && !ext_kind(fno.fname)                    /* (the 3DS: FLAC, WAV, OGG, Opus, AAC, M4A too) */
+#endif
+        ) continue;
     unsigned n = strlen(fno.fname) + 1;
     if (used + n > POOL_SIZE) break;
     memcpy(POOL + used, fno.fname, n);

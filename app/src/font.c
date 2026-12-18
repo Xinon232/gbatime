@@ -214,7 +214,7 @@ unsigned txt_width(const char *s) {
   return w;
 }
 
-static uint16_t cols[256];
+static uint16_t cols[SCR_W_MAX > 256 ? SCR_W_MAX : 256];
 
 unsigned txt_columns(const char *s, unsigned from, unsigned width, uint16_t *out) {
   s = bidi_prep(s);
@@ -245,9 +245,9 @@ IWRAM_CODE static void blit_cols8(uint8_t *dst, const uint16_t *c, unsigned n, u
     unsigned v = c[k];
     uint8_t *d = dst + k;
     if (opaque) {
-      for (unsigned j = 0; j < 16; j++, v >>= 1, d += 240) *d = (uint8_t)((v & 1) ? fg : bg);
+      for (unsigned j = 0; j < 16; j++, v >>= 1, d += SCR_W) *d = (uint8_t)((v & 1) ? fg : bg);
     } else {
-      for (; v; v >>= 1, d += 240)
+      for (; v; v >>= 1, d += SCR_W)
         if (v & 1) *d = (uint8_t)fg;
     }
   }
@@ -255,13 +255,13 @@ IWRAM_CODE static void blit_cols8(uint8_t *dst, const uint16_t *c, unsigned n, u
 /* (screen.h: 8-bit picture, palette entries) */
 static void blit_cols(int x, int y, const uint16_t *c, unsigned n, uint16_t fg, uint16_t bg, unsigned opaque, unsigned rows) {
   unsigned f = scr_color(fg), b = opaque ? scr_color(bg) : 0;
-  blit_cols8(scr + y * 240 + x, c, n, f, b, opaque);
+  blit_cols8(scr + y * SCR_W + x, c, n, f, b, opaque);
   scr_dirty(y, y + (int)rows);
 }
 
 static int window(int x, int x0, int x1, unsigned skip, unsigned *from, unsigned *width) {
   if (x0 < 0) x0 = 0;
-  if (x1 > 240) x1 = 240;
+  if (x1 > SCR_W) x1 = SCR_W;
   int origin = x - (int)skip, start = origin > x0 ? origin : x0;
   if (start >= x1) return -1;
   *from = (unsigned)(start - origin);
@@ -270,7 +270,7 @@ static int window(int x, int x0, int x1, unsigned skip, unsigned *from, unsigned
 }
 
 void txt_draw(int x, int y, int x0, int x1, const char *s, unsigned skip, uint16_t fg) {
-  if (y < 0 || y > 160 - TXT_HEIGHT) return;
+  if (y < 0 || y > SCR_H - TXT_HEIGHT) return;
   unsigned from, width;
   int start = window(x, x0, x1, skip, &from, &width);
   if (start < 0) return;
@@ -279,15 +279,15 @@ void txt_draw(int x, int y, int x0, int x1, const char *s, unsigned skip, uint16
 }
 
 void txt_draw_bg(int x, int y, int x0, int x1, const char *s, unsigned skip, uint16_t fg, uint16_t bg) {
-  if (y < 0 || y > 160 - TXT_HEIGHT) return;
+  if (y < 0 || y > SCR_H - TXT_HEIGHT) return;
   if (x0 < 0) x0 = 0;
-  if (x1 > 240) x1 = 240;
+  if (x1 > SCR_W) x1 = SCR_W;
   unsigned from, width;
   int start = window(x, x0, x1, skip, &from, &width);
   if (start < 0) return;
   unsigned bi = scr_color(bg);
   for (int j = 0; j < TXT_HEIGHT; j++)                      /* left of the text */
-    for (int i = x0; i < start; i++) scr[(y + j) * 240 + i] = (uint8_t)bi;
+    for (int i = x0; i < start; i++) scr[(y + j) * SCR_W + i] = (uint8_t)bi;
   txt_columns(s, from, width, cols);
   blit_cols(start, y, cols, width, fg, bg, 1, 16);
 }
@@ -394,15 +394,15 @@ static void small_cols(uint32_t c, uint16_t col[5]) {
   }
 }
 void small_draw(int x, int y, const char *s, uint16_t color) {
-  if (x < 0 || y < 0 || y > 160 - SMALL_HEIGHT) return;
+  if (x < 0 || y < 0 || y > SCR_H - SMALL_HEIGHT) return;
   unsigned n = 0;
-  while (*s && x + (int)n + 5 <= 240) {
+  while (*s && x + (int)n + 5 <= SCR_W) {
     uint32_t c = base_letter(utf8_next(&s));
     small_cols(c, cols + n);
     cols[n + 5] = 0;
     n += SMALL_ADVANCE;
   }
-  if (x + (int)n > 240) n = (unsigned)(240 - x);
+  if (x + (int)n > SCR_W) n = (unsigned)(SCR_W - x);
   blit_cols(x, y, cols, n, color, 0, 0, 16);
 }
 
@@ -494,10 +494,10 @@ unsigned line_width(unsigned f, const char *s) {
 
 void font_draw(unsigned f, int x, int y, const char *s, uint16_t fg) {
   static uint16_t gc[96];
-  if (x < 0 || y < 0 || y > 160 - (int)font_rows[f]) return;
-  while (*s && x < 240) {
+  if (x < 0 || y < 0 || y > SCR_H - (int)font_rows[f]) return;
+  while (*s && x < SCR_W) {
     unsigned n = font_glyph(f, utf8_next(&s), gc);
-    if (x + (int)n > 240) n = (unsigned)(240 - x);
+    if (x + (int)n > SCR_W) n = (unsigned)(SCR_W - x);
     if (n) blit_cols(x, y, gc, n, fg, 0, 0, font_rows[f]);
     x += (int)n;
   }

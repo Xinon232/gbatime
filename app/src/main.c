@@ -47,6 +47,16 @@
 #define LIST_NEXT 8u
 #define C_DARK 0x0842             /* the lock screen */
 #define C_DIM 0x2d6b
+/* The screen (screen.h): the GBA's 240 x 160; the DS 256 x 192, the 3DS
+ * 320 x 240 or 400 x 240 (GBT_PORT). DX / DY: what centres a 240 x 160
+ * picture on it (the stopwatch, the countdown, the lock screens). */
+#ifdef GBT_PORT
+#define DX ((SCR_W - 240) / 2)
+#define DY ((SCR_H - 160) / 2)
+#else
+#define DX 0
+#define DY 0
+#endif
 
 static FATFS fs;
 static int card_ok;
@@ -58,6 +68,16 @@ static void frame(void) {
   uint32_t v = vblank_count;
   while (vblank_count == v)
     if (!sound_idle()) halt();
+#ifdef GBT_PORT
+  if (port_width_changed()) { memset(scr, scr_color(C_WHITE), sizeof scr); scr_dirty(0, SCR_H); ui_resized = 1; }
+#endif
+}
+/* 1 once after the 3DS switched to a screen of another width (X held): draw it all again */
+static int resized(void) {
+#ifdef GBT_PORT
+  if (ui_resized) { ui_resized = 0; return 1; }
+#endif
+  return 0;
 }
 
 static void stats_text(const char *t) {
@@ -195,10 +215,10 @@ static void sfw_draw(const struct digit_font *f, int x, int y, const char *s, ui
         if (!(sfw.cols[g][i] >> (sfw.top + j) & 1)) continue;
         for (unsigned b = 0; b < k; b++) {
           int yy = y0 + (int)(j * k + b);
-          if (yy < 0 || yy >= 160) continue;
+          if (yy < 0 || yy >= SCR_H) continue;
           int xx = gx + (int)(i * k);
           for (unsigned a = 0; a < k; a++)
-            if (xx + (int)a >= 0 && xx + (int)a < 240) scr[yy * 240 + xx + (int)a] = cf;
+            if (xx + (int)a >= 0 && xx + (int)a < SCR_W) scr[yy * SCR_W + xx + (int)a] = cf;
         }
       }
     x += cw;
@@ -216,12 +236,12 @@ static void digits_draw(const struct digit_font *f, int x, int y, const char *s,
     const uint8_t *d = f->data + f->offset[g];
     for (unsigned j = 0; j < f->height; j++) {
       int yy = y + (int)j;
-      if (yy < 0 || yy >= 160) continue;
-      uint8_t *p = scr + yy * 240;
+      if (yy < 0 || yy >= SCR_H) continue;
+      uint8_t *p = scr + yy * SCR_W;
       const uint8_t *row = d + j * bpr;
       for (unsigned i = 0; i < w; i++) {
         int xx = x + (int)i;
-        if (xx < 0 || xx >= 240) continue;
+        if (xx < 0 || xx >= SCR_W) continue;
         unsigned v = row[i >> 1];
         p[xx] = pal[(i & 1) ? v >> 4 : v & 15];
       }
@@ -231,10 +251,10 @@ static void digits_draw(const struct digit_font *f, int x, int y, const char *s,
 }
 
 static void center_text(int y, const char *t, uint16_t fg) {
-  txt_draw((240 - (int)txt_width(t)) / 2, y, 0, 240, t, 0, fg);
+  txt_draw((SCR_W - (int)txt_width(t)) / 2, y, 0, SCR_W, t, 0, fg);
 }
 static void center_small(int y, const char *t, uint16_t fg) {
-  small_draw((240 - (int)small_width(t)) / 2, y, t, fg);
+  small_draw((SCR_W - (int)small_width(t)) / 2, y, t, fg);
 }
 
 /* ---- state ---- */
@@ -316,20 +336,20 @@ static void missed(unsigned what, unsigned minute) {
   for (;;) {
     ui_begin();
     ui_header("gbatime", clock_text());
-    ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
-    center_text(40, what == RING_ALARM ? "Missed alarm" : "Countdown ended", C_BLACK);
+    ui_fill(0, ROW_Y, SCR_W, SCR_H - ROW_Y, C_WHITE);
+    center_text(40 + DY, what == RING_ALARM ? "Missed alarm" : "Countdown ended", C_BLACK);
     char t[48], *o = t;
     if (what == RING_ALARM) { o = fmt_s(o, "Alarm "); fmt_hm(o, minute); }
     else fmt_s(o, "Nobody stopped it.");
-    center_text(64, t, C_GREY);
-    center_small(140, "A: OK", C_GREY);
+    center_text(64 + DY, t, C_GREY);
+    center_small(SCR_H - 20, "A: OK", C_GREY);
     STATS->screen = SCR_MISSED;
     stats_text(what == RING_ALARM ? "Missed alarm" : "Countdown ended");
     input_reset();
     int again = 0;
     while (!again) {
       frame();
-      if (check_events()) { again = 1; continue; }
+      if (check_events() || resized()) { again = 1; continue; }
       if (input_frame() & (KEY_A | KEY_B)) return;
     }
   }
@@ -343,12 +363,12 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
   s->ring_vbl = vblank_count;
   int64_t t0 = clock_run_ms();
   ui_begin();
-  ui_fill(0, 0, 240, 160, C_WHITE);
+  ui_fill(0, 0, SCR_W, SCR_H, C_WHITE);
   char t[48], *o = t;
   if (what == RING_ALARM) { o = fmt_s(o, "Alarm "); fmt_hm(o, minute); }
   else fmt_s(o, "Time is up");
-  center_text(100, t, C_BLACK);
-  center_small(146, what == RING_ALARM ? "A: Stop      B: Snooze" : "A: Stop", C_GREY);
+  center_text(100 + DY, t, C_BLACK);
+  center_small(SCR_H - 14, what == RING_ALARM ? "A: Stop      B: Snooze" : "A: Stop", C_GREY);
   s->screen = SCR_RING;
   stats_text(t);
   scr_present();                    /* the screen first (shown at the next refresh), then the sound's first 0.25 s */
@@ -360,11 +380,17 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
   while (!result) {
     frame();
     sound_pump();
+    if (resized()) {                /* (the 3DS's X: the other screen) */
+      ui_fill(0, 0, SCR_W, SCR_H, C_WHITE);
+      center_text(100 + DY, t, C_BLACK);
+      center_small(SCR_H - 14, what == RING_ALARM ? "A: Stop      B: Snooze" : "A: Stop", C_GREY);
+      shown = flash = ~0u;
+    }
     uint32_t tod = clock_tod_ms();
     unsigned sec = tod / 60000u, f = (vblank_count / 30u) & 1;   /* (sec: the minute shown) */
     if (f != flash) {               /* the bar blinks */
       flash = f;
-      ui_fill(0, 0, 240, 22, f ? C_BLUE : C_WHITE);
+      ui_fill(0, 0, SCR_W, 22, f ? C_BLUE : C_WHITE);
       center_text(3, what == RING_ALARM ? "Alarm" : "Countdown", C_BLACK);
     }
     if (sec != shown) {
@@ -372,10 +398,10 @@ static void ring(unsigned what, unsigned minute, const char *sound) {
       char c[16];
       int pm;
       fmt_clock(c, tod / 60000u, &pm);
-      ui_fill(0, 30, 240, 60, C_WHITE);
-      int w = digits_width(&digits_big, c), x = (240 - w) / 2;
-      digits_draw(&digits_big, x, 36, c, C_BLACK, C_WHITE);
-      if (save.set.time_format == FMT_12H) txt_draw(x + w + 4, 58, 0, 240, pm ? "pm" : "am", 0, C_GREY);
+      ui_fill(0, 30 + DY, SCR_W, 60, C_WHITE);
+      int w = digits_width(&digits_big, c), x = (SCR_W - w) / 2;
+      digits_draw(&digits_big, x, 36 + DY, c, C_BLACK, C_WHITE);
+      if (save.set.time_format == FMT_12H) txt_draw(x + w + 4, 58 + DY, 0, SCR_W, pm ? "pm" : "am", 0, C_GREY);
     }
     unsigned p = input_frame();
     if (p & KEY_A) result = 1;
@@ -443,10 +469,10 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
     if (redraw) {
       ui_begin();
       ui_header(title, clock_is_set ? 0 : "");
-      ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
-      if (line) center_text(22, line, C_GREY);
-      center_small(132, "Up / Down: change   Left / Right: move", C_GREY);
-      center_small(146, no_cancel ? "A: OK" : "A: OK      B: Cancel", C_GREY);
+      ui_fill(0, ROW_Y, SCR_W, SCR_H - ROW_Y, C_WHITE);
+      if (line) center_text(22 + DY / 2, line, C_GREY);
+      center_small(SCR_H - 28, "Up / Down: change   Left / Right: move", C_GREY);
+      center_small(SCR_H - 14, no_cancel ? "A: OK" : "A: OK      B: Cancel", C_GREY);
       STATS->screen = screen;
       input_reset();
       redraw = 0;
@@ -459,20 +485,20 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
       fmt_clock(c, h * 60 + m, &pm);
       unsigned hl = c[1] == ':' ? 1 : 2;
       const struct digit_font *f = &digits_big;
-      int w = digits_width(f, c), extra = twelve ? 34 : 0, x = (240 - w - extra) / 2;
-      ui_fill(0, 44, 240, 62, C_WHITE);
-      digits_draw(f, x, 48, c, C_BLACK, C_WHITE);
-      if (twelve) txt_draw(x + w + 6, 70, 0, 240, pm ? "pm" : "am", 0, C_BLACK);
+      int w = digits_width(f, c), extra = twelve ? 34 : 0, x = (SCR_W - w - extra) / 2;
+      ui_fill(0, 44 + DY, SCR_W, 62, C_WHITE);
+      digits_draw(f, x, 48 + DY, c, C_BLACK, C_WHITE);
+      if (twelve) txt_draw(x + w + 6, 70 + DY, 0, SCR_W, pm ? "pm" : "am", 0, C_BLACK);
       int fx, fw;
       if (field == 0) { fx = x; fw = digits_prefix(f, c, hl); }
       else if (field == 1) { fx = x + digits_prefix(f, c, hl + 1); fw = digits_prefix(f, c + hl + 1, 2); }
       else { fx = x + w + 4; fw = 22; }
-      ui_fill(fx + 2, 48 + f->height + 4, fw - 4, 4, C_BLUE);
+      ui_fill(fx + 2, 48 + DY + f->height + 4, fw - 4, 4, C_BLUE);
       STATS->sel = field;
       STATS->tod_ms = (h * 60 + m) * 60000u;
     }
     frame();
-    if (app_tick()) { redraw = 1; continue; }
+    if (app_tick() || resized()) { redraw = 1; continue; }
     unsigned p = input_frame(), held = input_held, nf = twelve ? 3 : 2;
     if (p & KEY_A) { *minute = h * 60 + m; return 1; }
     if ((p & KEY_B) && !no_cancel) return 0;
@@ -499,7 +525,12 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
 /* Reads it and sets the clock from it: RTC_OK, RTC_NONE or RTC_NOT_SET. */
 /* The SuperCard has no clock, and keeps its RAM copy of the ROM writable: the
  * clock's port (0x080000C4..C9) would be written into the app itself. */
+#ifdef GBT_PORT
+static int rtc_allowed(void) { return 1; }           /* the DS's and 3DS's own clock (port: rtc_read) */
+#define PORT_CLOCK_PROBED save.set.reserved[0]       /* (the GBA's rtc_probed is its cart's: kept apart) */
+#else
 static int rtc_allowed(void) { return cart_kind != CART_SUPERCARD; }
+#endif
 static int rtc_get(uint32_t *tod) {
   struct rtc_time t;
   int r = rtc_allowed() ? rtc_read(&t) : RTC_NONE;
@@ -533,6 +564,10 @@ static void rtc_follow(void) {
   if (rtc_get(&tod) == RTC_OK) clock_follow(tod);
 }
 static const char *rtc_problem(int r) {
+#ifdef GBT_PORT
+  (void)r;
+  return "The console's clock could not\nbe read. Set it in the\nsystem settings.";
+#endif
   return r == RTC_NOT_SET ? "The cart's clock has not been\nset (or its battery is empty).\nSet it in the flashcart's\nmenu." :
                             "No real-time clock answers.\nCheck the clock setting in the\nflashcart's menu.";
 }
@@ -690,16 +725,16 @@ static void wait_ok(const char *title, const char *text) {
     input_reset();
     for (;;) {
       frame();
-      if (app_tick()) break;
+      if (app_tick() || resized()) break;
       if (input_frame() & (KEY_A | KEY_B)) return;
     }
   }
 }
 
 static void copy_screen(const char *name, uint64_t done, uint64_t total) {
-  ui_fill(20, 90, 200, 10, C_LIGHT);
+  ui_fill(20 + DX, 90 + DY, 200, 10, C_LIGHT);
   unsigned w = total ? (unsigned)(done * 200 / total) : 200;
-  ui_fill(20, 90, (int)w, 10, C_BLUE);
+  ui_fill(20 + DX, 90 + DY, (int)w, 10, C_BLUE);
   (void)name;
 }
 
@@ -724,8 +759,8 @@ static int import_file(unsigned i) {
   }
   ui_begin();
   ui_header("Importing", 0);
-  ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
-  txt_draw(10, 50, 10, 230, nm, 0, C_BLACK);
+  ui_fill(0, ROW_Y, SCR_W, SCR_H - ROW_Y, C_WHITE);
+  txt_draw(10, 50 + DY, 10, SCR_W - 10, nm, 0, C_BLACK);
   s->screen = SCR_COPY;
   if (f_open(&fin, src_path, FA_READ) != FR_OK) return 1;
   if (f_open(&fout, dst_path, FA_WRITE | FA_CREATE_ALWAYS) != FR_OK) { f_close(&fin); return 2; }
@@ -742,8 +777,8 @@ static int import_file(unsigned i) {
     if (check_events()) {           /* an alarm rang meanwhile */
       ui_begin();
       ui_header("Importing", 0);
-      ui_fill(0, ROW_Y, 240, 160 - ROW_Y, C_WHITE);
-      txt_draw(10, 50, 10, 230, nm, 0, C_BLACK);
+      ui_fill(0, ROW_Y, SCR_W, SCR_H - ROW_Y, C_WHITE);
+      txt_draw(10, 50 + DY, 10, SCR_W - 10, nm, 0, C_BLACK);
       s->screen = SCR_COPY;
     }
   }
@@ -758,7 +793,11 @@ static int import_file(unsigned i) {
 static void import_screen(int from_list) {
   if (!card_ok) { wait_ok("Import", "There is no SD card."); return; }
   struct list l = {.exits = KEY_A | KEY_B, .screen = SCR_IMPORT, .row = import_row,
+#ifdef GBT_FORMATS
+                   .empty = "No sound files\nin this folder."};
+#else
                    .empty = "No .mp3 or .gac files\nin this folder."};
+#endif
   int rescan = 1;
   for (;;) {
     if (rescan) {
@@ -871,6 +910,23 @@ static const char *const about_lines[5][9] = {
      "#Source:", "github.com/Xinon232/gbatime", "#More apps:", "halimj.itch.io"},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: edit alarm (as hold A)", "L / R: stopwatch, countdown",
      "#Everywhere", "SELECT: settings, L + R: lock", "Hold B 1 s: back to the clock", "Hold START 1 s: unlock"},
+#ifdef GBT_PORT
+    {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
+     "A: start / pause, B: reset", "Hold X 1 s: the other screen"},
+#ifdef GBT_FORMATS
+    {"#Sounds", ".mp3 .gac .flac .wav .ogg", ".opus .m4a .aac on the card.", "Import sounds... in a sound", "list copies one in.",
+     "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start."},
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", PORT_SD_LINE,
+     "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam (CC BY 4.0)", "#Base: gbavideo, gbamp3", "#AAC, Opus, Vorbis, FLAC, WAV:",
+     "see NOTICES.md"},
+#else
+    {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
+     "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start.", ""},
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", PORT_SD_LINE,
+     "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam by Imad AlFil,", "CC BY 4.0", "#Base: gbavideo, gbamp3",
+     "More in NOTICES.md"},
+#endif
+#else
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", ""},
     {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
@@ -878,6 +934,7 @@ static const char *const about_lines[5][9] = {
     {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", "#SD card: gbaSD and FatFs",
      "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam by Imad AlFil,", "CC BY 4.0", "#Base: gbavideo, gbamp3",
      "More in NOTICES.md"},
+#endif
 };
 
 /* Real-time clock Off -> On: the clock is read at once; it stays Off when
@@ -992,18 +1049,22 @@ static void settings_screen(void) { settings_page("Settings", 0, 0, SCR_SETTINGS
 /* ---- the three views ---- */
 static unsigned main_sel, main_top;     /* the clock's list: 0 "New alarm", 1.. the alarms */
 #define LIST_Y 80
+#ifdef GBT_PORT
+#define LIST_ROWS ((unsigned)(SCR_H - 16 - LIST_Y) / ROW_H)   /* the DS 6, the 3DS 9 */
+#else
 #define LIST_ROWS 4
+#endif
 
 static void footer(void) {
-  ui_fill(0, 145, 240, 15, C_WHITE);
-  ui_fill(0, 144, 240, 1, C_GREY);
+  ui_fill(0, SCR_H - 15, SCR_W, 15, C_WHITE);
+  ui_fill(0, SCR_H - 16, SCR_W, 1, C_GREY);
   int x = 0, w[3], total = 0;
   for (unsigned i = 0; i < 3; i++) total += w[i] = (int)small_width(view_names[i]);
-  int gap = (240 - total) / 4;
+  int gap = (SCR_W - total) / 4;
   x = gap;
   for (unsigned i = 0; i < 3; i++) {
-    if (i == view) ui_fill(x - 4, 146, w[i] + 8, 12, C_BLUE);
-    small_draw(x, 148, view_names[i], i == view ? C_BLACK : C_GREY);
+    if (i == view) ui_fill(x - 4, SCR_H - 14, w[i] + 8, 12, C_BLUE);
+    small_draw(x, SCR_H - 12, view_names[i], i == view ? C_BLACK : C_GREY);
     x += w[i] + gap;
   }
 }
@@ -1011,7 +1072,7 @@ static void footer(void) {
 /* The sound's name between the time and the switch (x 200): right-aligned,
  * cut with "..." when it is longer. */
 #define SND_X0 76
-#define SND_X1 192
+#define SND_X1 (SCR_W - 48)
 static void small_fit(const char *s, int w, char *out) {
   if (strlen(s) < SOUND_NAME && (int)small_width(s) <= w) { strcpy(out, s); return; }
   const char *p = s, *last = s;
@@ -1038,10 +1099,10 @@ static void draw_alarm_row(unsigned i) {
   int y = LIST_Y + (int)(i - main_top) * ROW_H;
   unsigned n = alarm_count();
   uint16_t bg = i == main_sel ? C_BLUE : C_WHITE;
-  ui_fill(0, y, 240, ROW_H, bg);
+  ui_fill(0, y, SCR_W, ROW_H, bg);
   if (i > n) return;
   if (i == 0) {
-    txt_draw_bg(6, y, 6, 234, n < MAX_ALARMS ? "+ New alarm" : "+ New alarm (10 at most)", 0, n < MAX_ALARMS ? C_BLACK : C_LIGHT, bg);
+    txt_draw_bg(6, y, 6, SCR_W - 6, n < MAX_ALARMS ? "+ New alarm" : "+ New alarm (10 at most)", 0, n < MAX_ALARMS ? C_BLACK : C_LIGHT, bg);
     return;
   }
   const struct alarm *a = &save.alarm[i - 1];
@@ -1053,8 +1114,8 @@ static void draw_alarm_row(unsigned i) {
   small_fit(nm, SND_X1 - SND_X0, snd);
   small_draw(SND_X1 - (int)small_width(snd), y + 5, snd, C_GREY);
   /* a switch: on (blue, right) / off (grey, left) */
-  ui_fill(200, y + 4, 28, 9, a->on ? 0x5e88 : C_LIGHT);
-  ui_fill(a->on ? 219 : 201, y + 5, 8, 7, C_WHITE);
+  ui_fill(SCR_W - 40, y + 4, 28, 9, a->on ? 0x5e88 : C_LIGHT);
+  ui_fill(a->on ? SCR_W - 21 : SCR_W - 39, y + 5, 8, 7, C_WHITE);
 }
 
 static void draw_list(void) {
@@ -1064,7 +1125,7 @@ static void draw_list(void) {
   if (main_sel >= main_top + LIST_ROWS) main_top = main_sel - LIST_ROWS + 1;
   for (unsigned r = 0; r < LIST_ROWS; r++) {
     unsigned i = main_top + r;
-    if (i > n) ui_fill(0, LIST_Y + (int)r * ROW_H, 240, ROW_H, C_WHITE);
+    if (i > n) ui_fill(0, LIST_Y + (int)r * ROW_H, SCR_W, ROW_H, C_WHITE);
     else draw_alarm_row(i);
   }
   STATS->sel = main_sel;
@@ -1085,8 +1146,8 @@ static int info_y(int y_small) {               /* (the line's top for the same m
   return f == FONT_BIG ? y_small - 4 : f == FONT_MEDIUM ? y_small - 2 : y_small;
 }
 static void info_center(int y, const char *s, uint16_t c) {
-  unsigned f = info_fit(s, 236);
-  font_draw(f, (240 - (int)line_width(f, s)) / 2, y, s, c);
+  unsigned f = info_fit(s, SCR_W - 4);
+  font_draw(f, (SCR_W - (int)line_width(f, s)) / 2, y, s, c);
 }
 static uint16_t info_color(uint16_t dim, uint16_t fg) { return info_font() == FONT_SMALL ? dim : fg; }
 
@@ -1098,7 +1159,7 @@ static void draw_header(void) {
     unsigned f = save.set.info_size;
     if (r[0] && (f == FONT_MEDIUM || f == FONT_BIG)) {   /* Medium / Big: the line in place of the title */
       ui_header("", "");
-      font_draw(f, (240 - (int)line_width(f, r)) / 2, f == FONT_BIG ? 0 : 2, r, C_BLACK);
+      font_draw(f, (SCR_W - (int)line_width(f, r)) / 2, f == FONT_BIG ? 0 : 2, r, C_BLACK);
     } else {
       ui_header("gbatime", r);
     }
@@ -1117,20 +1178,20 @@ static void draw_clock(int force) {
   int pm;
   fmt_clock(c, tod / 60000u, &pm);
   fmt_2(ss, sec % 60);
-  int w = digits_width(&digits_big, c), x = (240 - w - 26) / 2;
+  int w = digits_width(&digits_big, c), x = (SCR_W - w - 26) / 2;
   if (force || tod / 60000u != shown_min) {
-    ui_fill(0, ROW_Y, 240, 50, C_WHITE);
+    ui_fill(0, ROW_Y, SCR_W, 50, C_WHITE);
     digits_draw(&digits_big, x, 20, c, C_BLACK, C_WHITE);
-    if (save.set.time_format == FMT_12H) txt_draw(x + w + 5, 44, 0, 240, pm ? "pm" : "am", 0, C_GREY);
+    if (save.set.time_format == FMT_12H) txt_draw(x + w + 5, 44, 0, SCR_W, pm ? "pm" : "am", 0, C_GREY);
     char t[64];
     next_text(t);
-    ui_fill(0, 63, 240, 16, C_WHITE);
+    ui_fill(0, 63, SCR_W, 16, C_WHITE);
     info_center(info_y(67), t, info_color(C_GREY, C_BLACK));
-    ui_fill(0, LIST_Y - 1, 240, 1, C_GREY);
+    ui_fill(0, LIST_Y - 1, SCR_W, 1, C_GREY);
     shown_min = tod / 60000u;
   }
   ui_fill(x + w + 5, 22, 22, 16, C_WHITE);
-  txt_draw(x + w + 5, 22, 0, 240, ss, 0, C_GREY);
+  txt_draw(x + w + 5, 22, 0, SCR_W, ss, 0, C_GREY);
 }
 
 static void draw_stopwatch(int force) {
@@ -1145,17 +1206,17 @@ static void draw_stopwatch(int force) {
     shown_sec = ms / 1000;
     fmt_hms(c, ms / 1000);
     w0 = digits_width(&digits_big, c);
-    x0 = (240 - w0 - 28) / 2;
-    ui_fill(0, 30, 240, 46, C_WHITE);
-    digits_draw(&digits_big, x0, 34, c, sw_run || !ms ? C_BLACK : C_GREY, C_WHITE);
+    x0 = (SCR_W - w0 - 28) / 2;
+    ui_fill(0, 30 + DY, SCR_W, 46, C_WHITE);
+    digits_draw(&digits_big, x0, 34 + DY, c, sw_run || !ms ? C_BLACK : C_GREY, C_WHITE);
   }
-  ui_fill(x0 + w0 + 2, 58, 28, 16, C_WHITE);
-  txt_draw(x0 + w0 + 2, 58, 0, 240, f, 0, C_GREY);
+  ui_fill(x0 + w0 + 2, 58 + DY, 28, 16, C_WHITE);
+  txt_draw(x0 + w0 + 2, 58 + DY, 0, SCR_W, f, 0, C_GREY);
 }
 
 /* 6.1: the lap times under the stopwatch, in their places 1-3 (the newest black) */
 static void draw_laps(void) {
-  ui_fill(0, 80, 240, 30, C_WHITE);
+  ui_fill(0, 80 + DY, SCR_W, 30, C_WHITE);
   unsigned n = sw_lap_n < 3 ? sw_lap_n : 3;
   for (unsigned slot = 0; slot < n; slot++) {
     /* the lap in this place: the newest k with (k - 1) % 3 == slot */
@@ -1168,7 +1229,7 @@ static void draw_laps(void) {
     o = fmt_hms(o, ms / 1000);
     *o++ = '.';
     fmt_2(o, ms / 10 % 100);
-    center_small(81 + (int)slot * 10, t, k == sw_lap_n ? C_BLACK : C_GREY);
+    center_small(81 + DY + (int)slot * 10, t, k == sw_lap_n ? C_BLACK : C_GREY);
   }
   STATS->file_index = sw_lap_n;                     /* (tests: laps taken; the newest's time) */
   STATS->bookmark_frame = sw_lap_n ? sw_laps[(sw_lap_n - 1) % 3] : 0;
@@ -1188,14 +1249,14 @@ static void draw_countdown(int force) {
   fmt_2(o, left % 60);
   const struct digit_font *f = &digits_big;
   int w = digits_width(f, c);
-  if (w > 236) { f = &digits_mid; w = digits_width(f, c); }
-  int x = (240 - w) / 2;
-  ui_fill(0, 26, 240, 56, C_WHITE);
-  digits_draw(f, x, 30, c, cd_state == CD_RUN ? C_BLACK : cd_state == CD_PAUSE ? C_GREY : C_BLACK, C_WHITE);
+  if (w > SCR_W - 4) { f = &digits_mid; w = digits_width(f, c); }
+  int x = (SCR_W - w) / 2;
+  ui_fill(0, 26 + DY, SCR_W, 56, C_WHITE);
+  digits_draw(f, x, 30 + DY, c, cd_state == CD_RUN ? C_BLACK : cd_state == CD_PAUSE ? C_GREY : C_BLACK, C_WHITE);
   if (cd_state == CD_IDLE) {      /* the field being set */
     unsigned hl = left / 3600 >= 10 ? 2 : 1, at = cd_field == 0 ? 0 : cd_field == 1 ? hl + 1 : hl + 4;
     int fx = x + digits_prefix(f, c, at), fw = digits_prefix(f, c + at, cd_field == 0 ? hl : 2);
-    ui_fill(fx + 2, 30 + f->height + 4, fw - 4, 4, C_BLUE);
+    ui_fill(fx + 2, 30 + DY + f->height + 4, fw - 4, 4, C_BLUE);
   }
   STATS->countdown_ms = cd_left_ms();
   STATS->sel = cd_field;
@@ -1212,7 +1273,7 @@ static const char *view_hint(void) {
 
 static void draw_view(void) {
   ui_begin();
-  ui_fill(0, 0, 240, 160, C_WHITE);
+  ui_fill(0, 0, SCR_W, SCR_H, C_WHITE);
   draw_header();
   if (view == VIEW_CLOCK) {
     shown_min = ~0u;
@@ -1222,8 +1283,8 @@ static void draw_view(void) {
   } else {
     if (view == VIEW_STOPWATCH) { draw_stopwatch(1); draw_laps(); }
     else draw_countdown(1);
-    ui_fill(0, 110, 240, 20, C_WHITE);
-    center_small(118, view_hint(), C_GREY);
+    ui_fill(0, 110 + DY, SCR_W, 20, C_WHITE);
+    center_small(118 + DY, view_hint(), C_GREY);
     STATS->screen = view == VIEW_STOPWATCH ? SCR_STOPWATCH : SCR_COUNTDOWN;
   }
   footer();
@@ -1231,8 +1292,8 @@ static void draw_view(void) {
 }
 
 static void hint_again(void) {
-  ui_fill(0, 110, 240, 20, C_WHITE);
-  center_small(118, view_hint(), C_GREY);
+  ui_fill(0, 110 + DY, SCR_W, 20, C_WHITE);
+  center_small(118 + DY, view_hint(), C_GREY);
 }
 
 /* ---- lock ---- */
@@ -1266,19 +1327,20 @@ static void lock_classic(const struct lock_look *k, int dx, int dy, int hint) {
   uint32_t tod = clock_tod_ms();
   fmt_clock(c, tod / 60000u, &pm);
   lock_lines(t, u);
-  int w = digits_width(&digits_big, c), x = (240 - w) / 2 + dx;
-  ui_fill(0, 0, 240, hint ? 140 : 160, k->bg);
+  int w = digits_width(&digits_big, c), x = (SCR_W - w) / 2 + dx;
+  dy += DY;
+  ui_fill(0, 0, SCR_W, hint ? SCR_H - 20 : SCR_H, k->bg);
   digits_draw(&digits_big, x, 36 + dy, c, k->fg, k->bg);
   if (save.set.time_format == FMT_12H) small_draw(x + w + 4, 68 + dy, pm ? "pm" : "am", k->dim);
   if (save.set.seconds) {                          /* 6.1: the seconds, small, at the top right of the digits */
     char ss[4];
     fmt_2(ss, tod / 1000u % 60);
-    txt_draw(x + w + 4, 38 + dy, 0, 240, ss, 0, k->dim);
+    txt_draw(x + w + 4, 38 + dy, 0, SCR_W, ss, 0, k->dim);
   }
   int gap = info_font() == FONT_BIG ? 17 : info_font() == FONT_MEDIUM ? 14 : 13;
-  unsigned f = info_fit(t, 236);
-  font_draw(f, (240 - (int)line_width(f, t)) / 2 + dx, 96 + dy, t, info_color(k->dim, k->fg));
-  if (u[0]) { f = info_fit(u, 236); font_draw(f, (240 - (int)line_width(f, u)) / 2 + dx, 96 + gap + dy, u, info_color(k->dim, k->fg)); }
+  unsigned f = info_fit(t, SCR_W - 4);
+  font_draw(f, (SCR_W - (int)line_width(f, t)) / 2 + dx, 96 + dy, t, info_color(k->dim, k->fg));
+  if (u[0]) { f = info_fit(u, SCR_W - 4); font_draw(f, (SCR_W - (int)line_width(f, u)) / 2 + dx, 96 + gap + dy, u, info_color(k->dim, k->fg)); }
 }
 
 /* Big clock: the hours above the minutes, as large as the screen allows. */
@@ -1291,39 +1353,39 @@ static void lock_big(const struct lock_look *k, int full) {
   memcpy(hh, c, n);
   hh[n] = 0;
   strcpy(mm, colon + 1);
-  int r = 12 + 2 * digits_huge.width[0];          /* right of the digits */
-  int x = r + 12;
+  int r = 12 + DX + 2 * digits_huge.width[0];     /* right of the digits */
+  int x = r + 12, y = DY;
   if (full) {
-    ui_fill(0, 0, 240, 160, k->bg);
-    digits_draw(&digits_huge, r - digits_width(&digits_huge, hh), 4, hh, k->fg, k->bg);
-    digits_draw(&digits_huge, 12, 83, mm, k->fg, k->bg);
+    ui_fill(0, 0, SCR_W, SCR_H, k->bg);
+    digits_draw(&digits_huge, r - digits_width(&digits_huge, hh), 4 + y, hh, k->fg, k->bg);
+    digits_draw(&digits_huge, 12 + DX, 83 + y, mm, k->fg, k->bg);
   } else {
-    ui_fill(x, 0, 240 - x, 160, k->bg);
+    ui_fill(x, 0, SCR_W - x, SCR_H, k->bg);
   }
   if (save.set.seconds) {                          /* 6.1: the seconds in the column, and a bar filling in the minute */
     char ss[4];
     uint32_t s = clock_tod_ms() / 1000u % 60;
     fmt_2(ss, s);
-    digits_draw(&digits_mid, x, 4, ss, k->fg, k->bg);
-    int bw = 240 - 8 - x;
-    ui_fill(x, 44, bw, 3, k->dim == C_GREY ? C_LIGHT : k->dim);
-    ui_fill(x, 44, bw * (int)(s + 1) / 60, 3, k->fg);
-    if (save.set.time_format == FMT_12H) small_draw(x + digits_width(&digits_mid, ss) + 4, 30, pm ? "pm" : "am", k->dim);
-  } else if (save.set.time_format == FMT_12H) txt_draw(x, 8, x, 240, pm ? "pm" : "am", 0, k->dim);
+    digits_draw(&digits_mid, x, 4 + y, ss, k->fg, k->bg);
+    int bw = 240 + DX - 8 - x;
+    ui_fill(x, 44 + y, bw, 3, k->dim == C_GREY ? C_LIGHT : k->dim);
+    ui_fill(x, 44 + y, bw * (int)(s + 1) / 60, 3, k->fg);
+    if (save.set.time_format == FMT_12H) small_draw(x + digits_width(&digits_mid, ss) + 4, 30 + y, pm ? "pm" : "am", k->dim);
+  } else if (save.set.time_format == FMT_12H) txt_draw(x, 8 + y, x, SCR_W, pm ? "pm" : "am", 0, k->dim);
   lock_lines(t, u);
   unsigned m = 0;
-  if (snooze_at >= 0) { small_draw(x, 52, "Snoozed", k->dim); fmt_hm(t, (unsigned)(snooze_at / 60000 % 1440)); }
-  else if (next_alarm(&m)) { small_draw(x, 52, "Alarm", k->dim); fmt_hm(t, m); }
+  if (snooze_at >= 0) { small_draw(x, 52 + y, "Snoozed", k->dim); fmt_hm(t, (unsigned)(snooze_at / 60000 % 1440)); }
+  else if (next_alarm(&m)) { small_draw(x, 52 + y, "Alarm", k->dim); fmt_hm(t, m); }
   else t[0] = 0;
-  if (t[0]) font_draw(info_font(), x, 63, t, k->fg);
+  if (t[0]) font_draw(info_font(), x, 63 + y, t, k->fg);
   if (u[0]) {
-    small_draw(x, 92, cd_state != CD_IDLE ? "Countdown" : "Stopwatch", k->dim);
+    small_draw(x, 92 + y, cd_state != CD_IDLE ? "Countdown" : "Stopwatch", k->dim);
     fmt_hms(u, cd_state != CD_IDLE ? (cd_left_ms() + 999) / 1000 : sw_ms() / 1000);
-    font_draw(info_font(), x, 103, u, k->fg);
+    font_draw(info_font(), x, 103 + y, u, k->fg);
   }
-  small_draw(x, 126, "Hold START", k->dim);
-  small_draw(x, 136, "or SELECT", k->dim);
-  small_draw(x, 146, "to unlock", k->dim);
+  small_draw(x, 126 + y, "Hold START", k->dim);
+  small_draw(x, 136 + y, "or SELECT", k->dim);
+  small_draw(x, 146 + y, "to unlock", k->dim);
 }
 
 /* Analog clock: hands, and the next alarm as a short orange hand. */
@@ -1341,36 +1403,39 @@ static void hand(int cx, int cy, unsigned pos, unsigned len, int r, uint16_t c) 
   int n = (int)len;
   for (int i = 0; i <= n; i++) dot(cx + (ex - cx) * i / n, cy + (ey - cy) * i / n, r, c);
 }
-#define AN_X 120
+#define AN_X (SCR_W / 2)
 #define AN_Y 62
 #define AN_R 56
+/* the DS and 3DS: the face as much larger as the screen is taller, the lines under it at the bottom */
+#define AN_K(v) ((v) * SCR_H / 160)
+#define AN_B (SCR_H - 160)
 static void lock_analog(const struct lock_look *k, int full) {
   unsigned now = now_minute(), m = 0;
   char t[64], u[64];
   if (!full) {                                     /* (the countdown's second) */
     lock_lines(t, u);
-    ui_fill(0, 133, 240, 17, k->bg);
-    info_center(info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_color(k->dim, k->fg));
+    ui_fill(0, 133 + AN_B, SCR_W, 17, k->bg);
+    info_center(AN_B + (info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137), u, info_color(k->dim, k->fg));
     return;
   }
-  ui_fill(0, 0, 240, 160, k->bg);
+  ui_fill(0, 0, SCR_W, SCR_H, k->bg);
   /* 5.0: a smaller face for the Medium and Big text, so its lines stay below it */
-  int ay = info_font() == FONT_BIG ? 56 : info_font() == FONT_MEDIUM ? 59 : AN_Y;
-  int ar = info_font() == FONT_BIG ? 48 : info_font() == FONT_MEDIUM ? 52 : AN_R;
+  int ay = AN_K(info_font() == FONT_BIG ? 56 : info_font() == FONT_MEDIUM ? 59 : AN_Y);
+  int ar = AN_K(info_font() == FONT_BIG ? 48 : info_font() == FONT_MEDIUM ? 52 : AN_R);
   for (unsigned i = 0; i < 60; i++) {
     int x = AN_X + isin(i) * ar / 1024, y = ay - isin(i + 15) * ar / 1024;
     dot(x, y, i % 5 ? 0 : (i % 15 ? 1 : 2), i % 5 ? k->dim : k->fg);
   }
   if (snooze_at >= 0) m = (unsigned)(snooze_at / 60000 % 1440);
-  if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, ay, (m % 720) / 12, 30 * ar / AN_R, 1, C_ORANGE);
-  hand(AN_X, ay, (now % 720) / 12, 34 * ar / AN_R, 2, k->fg);
-  hand(AN_X, ay, now % 60, 52 * ar / AN_R, 1, k->fg);
-  if (save.set.seconds) hand(AN_X, ay, clock_tod_ms() / 1000u % 60, 54 * ar / AN_R, 0, RGB(31, 6, 6));   /* 6.1: a thin red seconds hand */
+  if (snooze_at >= 0 || next_alarm(&m)) hand(AN_X, ay, (m % 720) / 12, 30 * ar / AN_K(AN_R), 1, C_ORANGE);
+  hand(AN_X, ay, (now % 720) / 12, 34 * ar / AN_K(AN_R), 2, k->fg);
+  hand(AN_X, ay, now % 60, 52 * ar / AN_K(AN_R), 1, k->fg);
+  if (save.set.seconds) hand(AN_X, ay, clock_tod_ms() / 1000u % 60, 54 * ar / AN_K(AN_R), 0, RGB(31, 6, 6));   /* 6.1: a thin red seconds hand */
   dot(AN_X, ay, 3, k->fg);
   lock_lines(t, u);
-  info_center(info_font() == FONT_BIG ? 118 : info_font() == FONT_MEDIUM ? 121 : 124, t, info_color(k->dim, k->fg));
-  info_center(info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137, u, info_color(k->dim, k->fg));
-  center_small(150, LOCK_HINT, k->dim);
+  info_center(AN_B + (info_font() == FONT_BIG ? 118 : info_font() == FONT_MEDIUM ? 121 : 124), t, info_color(k->dim, k->fg));
+  info_center(AN_B + (info_font() == FONT_BIG ? 133 : info_font() == FONT_MEDIUM ? 135 : 137), u, info_color(k->dim, k->fg));
+  center_small(SCR_H - 10, LOCK_HINT, k->dim);
 }
 
 static void lock_screen(void) {
@@ -1391,7 +1456,7 @@ static void lock_screen(void) {
       peeking = 0; peek_end = 0;
     }
     frame();
-    if (check_events()) { redraw = 1; continue; }
+    if (check_events() || resized()) { redraw = 1; continue; }
     uint32_t tod = clock_tod_ms(), sec = tod / 1000u, min = tod / 60000u;
     if (style == LOCK_BLACK) {                    /* 6.4: black; a key shows the time for a few seconds */
       if (peek_end > sec + BLACK_PEEK_S) peek_end = 0;   /* (past midnight) */
@@ -1412,12 +1477,12 @@ static void lock_screen(void) {
       case LOCK_BLACK:
         if (peeking) {
           lock_classic(&look_black, 0, 0, !full);
-          if (full) { ui_fill(0, 140, 240, 20, C_BLACK); center_small(148, LOCK_HINT, look_black.dim); }
-        } else if (full) ui_fill(0, 0, 240, 160, C_BLACK);
+          if (full) { ui_fill(0, SCR_H - 20, SCR_W, 20, C_BLACK); center_small(SCR_H - 12, LOCK_HINT, look_black.dim); }
+        } else if (full) ui_fill(0, 0, SCR_W, SCR_H, C_BLACK);
         break;
       default:
         lock_classic(&k, 0, 0, !full);
-        if (full) { ui_fill(0, 140, 240, 20, k.bg); center_small(148, LOCK_HINT, k.dim); }
+        if (full) { ui_fill(0, SCR_H - 20, SCR_W, 20, k.bg); center_small(SCR_H - 12, LOCK_HINT, k.dim); }
         break;
       }
       shown_min = min;
@@ -1461,7 +1526,7 @@ static void main_loop(void) {
   for (;;) {
     if (redraw) { input_reset(); draw_view(); prev = input_held; a_armed = b_armed = 0; redraw = 0; }
     frame();
-    if (check_events()) { redraw = 1; continue; }
+    if (check_events() || resized()) { redraw = 1; continue; }
     unsigned p = input_frame(), h = input_held, rel = prev & ~h;
     prev = h;
     if (p & KEY_A) a_armed = 1;
@@ -1573,6 +1638,7 @@ static void main_loop(void) {
   }
 }
 
+#ifndef GBT_PORT
 static const char *cart_name(unsigned k) {
   switch (k) {
   case CART_SUPERCARD: return "SuperCard";
@@ -1581,9 +1647,21 @@ static const char *cart_name(unsigned k) {
   default: return "none found";
   }
 }
+#endif
 
 int main(void) {
   volatile struct gbv_stats *s = STATS;
+#ifdef GBT_PORT
+  s->magic = GBV_STATS_MAGIC;
+  s->state = ST_BOOT;
+  port_init();                                     /* screens, keys, sound, the refresh (app/port) */
+  ui_begin();
+  clock_init();
+  ui_message("gbatime", "Reading the SD card...");
+  FRESULT r = f_mount(&fs, "", 1);
+  card_ok = r == FR_OK;
+  if (card_ok) port_ready();                       /* (the screen chosen before) */
+#else
   for (unsigned i = 0; i < 0x1000 / 4; i++) ((volatile uint32_t *)GBV_STATS_ADDR)[i] = 0;
   s->magic = GBV_STATS_MAGIC;
   s->state = ST_BOOT;
@@ -1603,6 +1681,7 @@ int main(void) {
    * and restore this register around their accesses). */
   R16(REG_WAITCNT) |= 0x4000;
   card_ok = r == FR_OK;
+#endif
   if (card_ok) {
     exfat_repair_dir(&fs, SAVE_DIR, 1);
     gbasd_alloc_hint(&fs, ROOT);
@@ -1614,8 +1693,10 @@ int main(void) {
     static char t[200];
     char *o = fmt_s(t, "No SD card found (");
     o = fmt_u(o, r);
+#ifndef GBT_PORT
     o = fmt_s(o, ", ");
     o = fmt_s(o, cart_name(cart_kind));
+#endif
     fmt_s(o, ").\n\nThe clock works without it:\nthe alarms play the built-in\nsound, nothing is saved.\n\nA: OK");
     wait_ok("gbatime", t);
   }
@@ -1625,8 +1706,13 @@ int main(void) {
   ui_idle = sound_idle;
   s->state = ST_PICKER;
   int rr = -1;
+#ifdef GBT_PORT
+  if (!PORT_CLOCK_PROBED) {                         /* the DS and 3DS: their own clock, On at the first start there */
+    PORT_CLOCK_PROBED = 1;
+#else
   if (!save.set.rtc_probed) {                       /* 6.0: the first start looks for the cart's clock once */
     save.set.rtc_probed = 1;
+#endif
     if (rtc_allowed()) {
       rr = rtc_sync();
       if (rr == RTC_OK) save.set.rtc = 1;

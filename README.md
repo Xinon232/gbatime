@@ -44,3 +44,44 @@ on every cart without a gap, snooze, a missed alarm, the countdown (in the
 background and while locked), the stopwatch, the lock, importing (also 12
 MB while the clock keeps time), editing / deleting alarms, settings and
 the save on the card.
+
+## Nintendo DS (preview)
+
+`nds/` builds **gbatime.nds** with BlocksDS (`make -C nds`, or the
+`skylyrac/blocksds` docker image). The same app, views, keys and `/gbatime`
+files as on the GBA (the alarms and settings stay readable by the GBA app),
+read from the DS flashcart's own microSD (its DLDI driver, patched in by the
+flashcart menu) or the DSi SD slot, under gbaSD's FatFs. `app/port/` stands
+in for the GBA's hardware.
+
+- 256 x 192: the clock, the lists and the lock screens are centred, the
+  lists show more rows.
+- It starts on the **bottom screen**; **hold X for 1 s** for the top screen
+  (kept in `/gbatime/SCREEN.NDS`). No touch controls.
+- **Real-time clock**: the DS's own clock, on at the first start (it can be
+  turned off in Settings > General; then the time is set as on the GBA).
+- Alarm sounds: `.mp3` and `.gac` (16-bit sound), and the two built-in pieces.
+- Closing the lid turns the screens off and locks the keys until it opens;
+  the clock, the countdown and the alarms keep running and ring with the
+  lid closed.
+- Tested in melonDS (`tests/nds/test_nds.py`), not on real hardware yet.
+
+## Nintendo 3DS (preview)
+
+`3ds/` builds **gbatime.3dsx** with devkitPro (devkitARM + libctru;
+`make -C 3ds`, or the `devkitpro/devkitarm` docker image), the files on the
+3DS's own SD card (`sdmc:/gbatime/`, the same files as on the GBA).
+
+- Copy `gbatime.3dsx` to `/3ds/` and start it from the Homebrew Launcher,
+  or install `gbatime.cia` (for example with FBI) for a HOME Menu icon
+  (`make -C 3ds cia`: needs bannertool and makerom).
+- It starts on the **bottom screen** (320 x 240); **hold X for 1 s** for the
+  **top screen** (400 x 240). Kept in `/gbatime/SCREEN.3DS`.
+- **Real-time clock**: the system clock. The D-pad or the Circle Pad; no
+  touch controls.
+- Alarm and countdown sounds: `.mp3`, `.gac`, and also **AAC / M4A, Ogg
+  Vorbis, Opus, FLAC and WAV** (gbamp3's decoders).
+- Closing the lid turns the screens off and locks the keys until it opens;
+  alarms still ring. Sound needs the DSP firmware dump (`/3ds/dspfirm.cdc`,
+  as for every 3DS homebrew with sound).
+- Tested in Azahar (`tests/3ds/test_3ds.py`), not on real hardware yet.

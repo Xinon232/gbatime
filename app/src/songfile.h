@@ -16,7 +16,7 @@
 /* Opens path (kind: SONG_MP3 / SONG_GAC from the name); buf: SF_BUFFER
  * bytes, aligned to 4. 0, or < 0: -1 card error, -3 not a song file of that
  * kind, -4 an old GAC version (reconvert). */
-enum { SONG_NONE, SONG_MP3, SONG_GAC };
+enum { SONG_NONE, SONG_MP3, SONG_GAC, SONG_EXT };   /* SONG_EXT: the 3DS's FLAC, WAV, OGG, Opus, AAC, M4A (GBT_FORMATS) */
 unsigned sf_kind_of(const char *name);
 int sf_open(const char *path, unsigned kind, uint8_t *buf);
 void sf_close(void);

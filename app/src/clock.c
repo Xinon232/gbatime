@@ -9,6 +9,15 @@ static int64_t offset_ms;          /* time of day = running time + offset (mod a
 static int corr;                   /* seconds per day */
 static int64_t base_raw, base_run; /* 6.1: the running time at the last change of the correction */
 
+#ifdef GBT_PORT
+/* The DS and 3DS (app/port): the console's own counter in ms (port_ms),
+ * as cycles of 2^24 a second, so the rest is the GBA's. */
+void clock_init(void) {}
+uint64_t clock_cycles(void) {
+  uint64_t ms = port_ms();
+  return (ms / 1000u << 24) + (ms % 1000u << 24) / 1000u;
+}
+#else
 void clock_init(void) {
   R16(REG_TM2CNT + 2) = 0;
   R16(REG_TM3CNT + 2) = 0;
@@ -33,6 +42,7 @@ uint64_t clock_cycles(void) {
   R16(REG_IME) = ime;
   return (uint64_t)e << 32 | c;
 }
+#endif
 
 int64_t clock_run_ms(void) {
   uint64_t c = clock_cycles();
