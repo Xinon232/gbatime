@@ -146,8 +146,6 @@ static void watch(void *arg) {
     u64 now = svcGetSystemTick();
     if (h & KEY_X) { if (!x_ms) x_at = now, x_ms = 1; else if (x_ms == 1 && now - x_at >= SYSCLOCK_ARM11 && ready) { x_ms = 2; switch_now = 1; } }
     else x_ms = 0;
-    if (h & KEY_Y) { if (!y_ms) y_at = now, y_ms = 1; else if (y_ms == 1 && now - y_at >= SYSCLOCK_ARM11 && ready) { y_ms = 2; size_now = 1; } }
-    else y_ms = 0;
   }
 }
 unsigned port_keys(void) { return lid ? 0 : keys_now3; }
@@ -175,8 +173,8 @@ static void save_screen(void) {
 static void use_screen(unsigned t) { top = t; shown_top = t; width_due = 1; show(); }
 void port_ready(void) {
   FIL f; UINT n = 0; char c[16] = {0};
-  if (f_open(&f, SCREEN_FILE, FA_READ) == FR_OK) {   /* "top" / "bottom", then "large" / "normal" */
-    if (f_read(&f, c, sizeof c - 1, &n) == FR_OK && n) { top = c[0] == 't'; char *l = strchr(c, '\n'); if (l && l[1] == 'n') large = 0; }
+  if (f_open(&f, SCREEN_FILE, FA_READ) == FR_OK) {   /* "top" / "bottom" (then "large": always, no Normal size) */
+    if (f_read(&f, c, sizeof c - 1, &n) == FR_OK && n) { top = c[0] == 't'; }
     f_close(&f);
   }
   use_screen(top);

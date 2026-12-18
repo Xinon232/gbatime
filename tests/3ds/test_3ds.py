@@ -8,7 +8,7 @@ Checks:
 3. Hold X 1 s: the top screen (400 wide), saved in /gbatime/SCREEN.3DS and
    after a restart; hold X again: the bottom.
    "Large" at first (the picture drawn 1.5 / 1.33 times bigger, over the
-   whole screen); hold Y 1 s: "Normal" (smaller digits), saved too.
+   whole screen); hold Y does nothing (always Large).
 4. A FLAC, Ogg Vorbis, WAV, M4A (AAC) and Opus file as the countdown sound
    (Settings > Alarms > Countdown sound): the countdown rings with it
    (a 1 kHz tone recorded).
@@ -113,8 +113,8 @@ def main():
     check('hold X again: the bottom screen', lum(b) > 150 and lum(t) < 5, f'{lum(t):.0f}/{lum(b):.0f}')
     _, n = screens(out / 'normal.png')
     big, small = digits_height(b), digits_height(n)
-    check('Large: the clock 1.33 times as big as with Y (Normal)', 1.25 < big / max(small, 1) < 1.42, f'{big} / {small} px')
-    check('the size saved', saved.read_bytes() == b'bottom\nnormal\n', repr(saved.read_bytes()))
+    check('hold Y 1 s: no change (always Large)', big == small, f'{big} / {small} px')
+    check('the bottom screen saved', saved.read_bytes().startswith(b'bottom\n'), repr(saved.read_bytes()))
 
     # the countdown sound from other formats
     m = work / 'media'

@@ -77,10 +77,9 @@ in for the GBA's hardware.
   (`make -C 3ds cia`: needs bannertool and makerom).
 - It starts on the **bottom screen** (320 x 240); **hold X for 1 s** for the
   **top screen** (400 x 240). Kept in `/gbatime/SCREEN.3DS`.
-- **Large** at first: the GBA's layout drawn 1.5 times bigger on the top
-  screen (1.33 on the bottom one), over the whole screen; **hold Y for 1 s**
-  for **Normal** (smaller, more on the screen) and back. Kept in
-  `SCREEN.3DS` too.
+- **Large**, always: the GBA's layout drawn 1.5 times bigger on the top
+  screen (1.33 on the bottom one), over the whole screen (no smaller size:
+  it is hard to read on the 3DS).
 - **Real-time clock**: the system clock. The D-pad or the Circle Pad; no
   touch controls.
 - Alarm and countdown sounds: `.mp3`, `.gac`, and also **AAC / M4A, Ogg
