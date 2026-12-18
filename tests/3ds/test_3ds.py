@@ -7,6 +7,8 @@ Checks:
 2. L+R: the lock screen; START held 1 s: back.
 3. Hold X 1 s: the top screen (400 wide), saved in /gbatime/SCREEN.3DS and
    after a restart; hold X again: the bottom.
+   "Large" at first (the picture drawn 1.5 / 1.33 times bigger, over the
+   whole screen); hold Y 1 s: "Normal" (smaller digits), saved too.
 4. A FLAC, Ogg Vorbis, WAV, M4A (AAC) and Opus file as the countdown sound
    (Settings > Alarms > Countdown sound): the countdown rings with it
    (a 1 kHz tone recorded).
@@ -50,6 +52,13 @@ def ink_span(im, y0, y1):
     a = np.asarray(im.convert('L'))[y0:y1]
     xs = np.where((a < 200).any(axis=0))[0]
     return (int(xs[0]), int(xs[-1])) if len(xs) else (-1, -1)
+
+
+def digits_height(im):
+    """the height of the clock's digits (dark rows near the top)"""
+    a = np.asarray(im.convert('L'))[:120]
+    rows = np.where((a < 60).sum(axis=1) > 6)[0]
+    return int(rows[-1] - rows[0] + 1) if len(rows) else 0
 
 
 def tone(raw, rate=32728):
@@ -96,11 +105,16 @@ def main():
     check('the top screen saved (/gbatime/SCREEN.3DS)', saved.exists(), repr(saved.read_bytes() if saved.exists() else None))
 
     out = work / 'b'
-    azahar.run(app, home, ['wait 7000', 'shot boot', 'hold X 1400', 'wait 2000', 'shot bottom'], out)
+    azahar.run(app, home, ['wait 7000', 'shot boot', 'hold X 1400', 'wait 2000', 'shot bottom', 'hold Y 1400', 'wait 2000',
+                           'shot normal'], out)
     t, b = screens(out / 'boot.png')
     check('restart: the top screen again', lum(t) > 150 and lum(b) < 5, f'{lum(t):.0f}/{lum(b):.0f}')
     t, b = screens(out / 'bottom.png')
     check('hold X again: the bottom screen', lum(b) > 150 and lum(t) < 5, f'{lum(t):.0f}/{lum(b):.0f}')
+    _, n = screens(out / 'normal.png')
+    big, small = digits_height(b), digits_height(n)
+    check('Large: the clock 1.33 times as big as with Y (Normal)', 1.25 < big / max(small, 1) < 1.42, f'{big} / {small} px')
+    check('the size saved', saved.read_bytes() == b'bottom\nnormal\n', repr(saved.read_bytes()))
 
     # the countdown sound from other formats
     m = work / 'media'

@@ -912,7 +912,11 @@ static const char *const about_lines[5][9] = {
      "#Everywhere", "SELECT: settings, L + R: lock", "Hold B 1 s: back to the clock", "Hold START 1 s: unlock"},
 #ifdef GBT_PORT
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
+#ifdef GBT_FORMATS
+     "A: start / pause, B: reset", "Hold X / Y 1 s: screen / size"},
+#else
      "A: start / pause, B: reset", "Hold X 1 s: the other screen"},
+#endif
 #ifdef GBT_FORMATS
     {"#Sounds", ".mp3 .gac .flac .wav .ogg", ".opus .m4a .aac on the card.", "Import sounds... in a sound", "list copies one in.",
      "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start."},

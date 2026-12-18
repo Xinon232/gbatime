@@ -124,6 +124,9 @@ static int row_x1(const struct row *r) {
 static void draw_row(struct list *l, unsigned i, unsigned skip) {
   unsigned r = i - l->top;
   int y = ROW_Y + (int)r * ROW_H;
+#ifdef GBT_PORT
+  if (r == ROWS - 1 && y + ROW_H < SCR_H) ui_fill(0, y + ROW_H, SCR_W, SCR_H - y - ROW_H, C_WHITE);   /* (below the last row) */
+#endif
   if (i >= l->count) { ui_fill(0, y, SCR_W, ROW_H, C_WHITE); return; }
   struct row *w = &rowbuf;
   w->text[0] = w->right[0] = 0;

@@ -6,6 +6,10 @@
  *   after a page switch the page shown is drawn on the screen (RGB565).
  * - Screen: the bottom one (320 x 240) at first; hold X 1 s: the top one
  *   (400 x 240); again: back. Remembered in /gbatime/SCREEN.3DS.
+ * - Size: "Large" at first (the app draws 266 x 160 on the top screen,
+ *   240 x 180 on the bottom one, drawn 1.5 / 1.33 times bigger over the
+ *   whole screen: scale3ds.h); hold Y 1 s: "Normal" (every screen pixel
+ *   used); again: back. Remembered in SCREEN.3DS (second line).
  * - Lid closed: the screens off and the keys ignored until it opens (no
  *   sleep mode: the clock, the alarms and the sound go on). The system
  *   clock is only read (port_time.c).
@@ -17,6 +21,7 @@
 #include "port.h"
 #include "audio.h"
 #include "ff.h"
+#include "scale3ds.h"
 extern int scr_w, scr_h;
 
 #define H 240
@@ -31,14 +36,14 @@ void port_halt(void) { LightEvent_WaitTimeout(&tick_ev, 2000000); service(); }  
 
 /* ---- the pages ---- */
 static uint8_t page[2][400 * H];
-static unsigned page_w[2] = {320, 320};
+static unsigned page_w[2] = {320, 320}, page_h[2] = {240, 240};
 static uint16_t pal565[256];
 static volatile unsigned shown, flipped = 1;
 static inline uint16_t to565(uint16_t c) { unsigned g = c >> 5 & 31; return (uint16_t)((c & 31) << 11 | g << 6 | (g >> 4) << 5 | (c >> 10 & 31)); }
 void port_copy(unsigned h, unsigned y0, unsigned y1, const uint8_t *src) {
   unsigned w = (unsigned)scr_w;
   unsigned ime = port_irq_off();
-  if (page_w[h] != w) { page_w[h] = w; y0 = 0; y1 = (unsigned)scr_h; }   /* (the width changed: all of it) */
+  if (page_w[h] != w || page_h[h] != (unsigned)scr_h) { page_w[h] = w; page_h[h] = (unsigned)scr_h; y0 = 0; y1 = (unsigned)scr_h; }   /* (the size changed: all of it) */
   memcpy(page[h] + y0 * w, src + y0 * w, (size_t)(y1 - y0) * w);
   port_irq_restore(ime);
 }
@@ -48,7 +53,7 @@ void port_palette(const uint16_t *pal) { for (unsigned i = 0; i < 256; i++) pal5
 
 /* ---- screens ---- */
 static const unsigned screen_on = 1;
-static volatile unsigned lid, top, lit = 1, ready, switch_now, quit, width_due;
+static volatile unsigned lid, top, lit = 1, ready, switch_now, size_now, quit, width_due, large = 1;
 static unsigned shown_top;
 static gfxScreen_t used(void) { return shown_top ? GFX_TOP : GFX_BOTTOM; }
 static void clear_screen(gfxScreen_t s) {
@@ -75,9 +80,15 @@ static void show(void) {
 static void draw(void) {
   if (!lit) return;
   unsigned ime = port_irq_off();
-  unsigned s = shown, pw = page_w[s];
+  unsigned s = shown, pw = page_w[s], ph = page_h[s];
   unsigned sw = shown_top ? 400u : 320u;
   uint16_t *fb = (uint16_t *)gfxGetFramebuffer(used(), GFX_LEFT, 0, 0);
+  if (ph < H && pw < sw) {   /* Large */
+    scale_draw(fb, sw, page[s], pw, ph, pal565);
+    port_irq_restore(ime);
+    gfxFlushBuffers();
+    return;
+  }
   unsigned x0 = pw < sw ? (sw - pw) / 2 : 0, w = pw < sw ? pw : sw;
   const uint8_t *src = page[s];
   for (unsigned x = 0; x < w; x++) {
@@ -110,8 +121,8 @@ static void refresh_thread(void *arg) {
 }
 
 /* ---- keys, lid, the screen switch: a thread looks every 8 ms ---- */
-static volatile unsigned keys_now3, x_ms;
-static u64 x_at;
+static volatile unsigned keys_now3, x_ms, y_ms;
+static u64 x_at, y_at;
 static unsigned gba_keys(u32 h) {
   unsigned k = h & 0x3ff;   /* A B SELECT START RIGHT LEFT UP DOWN R L: the GBA's bits (+Circle Pad) */
   if (h & KEY_CPAD_RIGHT) k |= 16;
@@ -130,11 +141,13 @@ static void watch(void *arg) {
     u32 h = hidKeysHeld();
     unsigned closed = lid_closed();
     if (closed != lid) { lid = closed; lid_change = 1; }
-    if (lid) { keys_now3 = 0; x_ms = 0; continue; }
+    if (lid) { keys_now3 = 0; x_ms = y_ms = 0; continue; }
     keys_now3 = gba_keys(h);
     u64 now = svcGetSystemTick();
     if (h & KEY_X) { if (!x_ms) x_at = now, x_ms = 1; else if (x_ms == 1 && now - x_at >= SYSCLOCK_ARM11 && ready) { x_ms = 2; switch_now = 1; } }
     else x_ms = 0;
+    if (h & KEY_Y) { if (!y_ms) y_at = now, y_ms = 1; else if (y_ms == 1 && now - y_at >= SYSCLOCK_ARM11 && ready) { y_ms = 2; size_now = 1; } }
+    else y_ms = 0;
   }
 }
 unsigned port_keys(void) { return lid ? 0 : keys_now3; }
@@ -143,7 +156,8 @@ int port_width_changed(void) {
   if (!width_due) return 0;
   width_due = 0;
   unsigned ime = port_irq_off();
-  scr_w = shown_top ? 400 : 320;
+  scr_w = large ? (int)large_w(shown_top) : shown_top ? 400 : 320;
+  scr_h = large ? (int)large_h(shown_top) : 240;
   port_irq_restore(ime);
   return 1;
 }
@@ -152,13 +166,20 @@ int port_width_changed(void) {
 #define SCREEN_FILE "/gbatime/SCREEN.3DS"
 static void save_screen(void) {
   FIL f; UINT n;
-  if (f_open(&f, SCREEN_FILE, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) { f_write(&f, top ? "top\n" : "bottom\n", top ? 4 : 7, &n); f_close(&f); }
+  if (f_open(&f, SCREEN_FILE, FA_WRITE | FA_CREATE_ALWAYS) == FR_OK) {
+    f_write(&f, top ? "top\n" : "bottom\n", top ? 4 : 7, &n);
+    f_write(&f, large ? "large\n" : "normal\n", large ? 6 : 7, &n);
+    f_close(&f);
+  }
 }
 static void use_screen(unsigned t) { top = t; shown_top = t; width_due = 1; show(); }
 void port_ready(void) {
-  FIL f; UINT n = 0; char c = 0;
-  if (f_open(&f, SCREEN_FILE, FA_READ) == FR_OK) { if (f_read(&f, &c, 1, &n) == FR_OK && n == 1 && c == 't') top = 1; f_close(&f); }
-  if (top) use_screen(1);
+  FIL f; UINT n = 0; char c[16] = {0};
+  if (f_open(&f, SCREEN_FILE, FA_READ) == FR_OK) {   /* "top" / "bottom", then "large" / "normal" */
+    if (f_read(&f, c, sizeof c - 1, &n) == FR_OK && n) { top = c[0] == 't'; char *l = strchr(c, '\n'); if (l && l[1] == 'n') large = 0; }
+    f_close(&f);
+  }
+  use_screen(top);
   ready = 1;
 }
 static volatile unsigned restore;
@@ -171,6 +192,7 @@ static void service(void) {
   if (restore) { restore = 0; show(); }   /* the system turns both backlights on */
   if (lid_change) { lid_change = 0; lights(screen_on && !lid); }
   if (switch_now) { switch_now = 0; use_screen(!top); save_screen(); }
+  if (size_now) { size_now = 0; large = !large; use_screen(top); save_screen(); }
 }
 
 /* ---- sound (gbamp3's 3DS port) ---- */
@@ -279,7 +301,7 @@ void port_init(void) {
   gspLcdInit(); ptmuInit();
   aptSetSleepAllowed(false);   /* the lid only turns the screens off */
   aptHook(&cookie, hook, 0);
-  scr_w = 320; scr_h = 240;
+  scr_w = (int)large_w(0); scr_h = (int)large_h(0);
   clear_screen(GFX_TOP); clear_screen(GFX_BOTTOM);
   GSPLCD_PowerOffBacklight(GSPLCD_SCREEN_TOP); GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTTOM);
   pcm = linearAlloc(NBUF * BUF_N * 4);
