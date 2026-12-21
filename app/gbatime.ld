@@ -9,7 +9,7 @@ MEMORY {
 SECTIONS {
  .text : {
   KEEP(*(.text.start))
-  *(.text .text.*)
+  *(.text .text.* .romcode)
   *(.rodata .rodata.*)
   . = ALIGN(4);
  } > ROM
@@ -21,16 +21,18 @@ SECTIONS {
   __iwram_end = .;
  } > IWRAM AT> ROM
  __iwram_load = LOADADDR(.iwram);
- /* one IWRAM place for the GAC decoder or the MP3 decoder (iwov.c copies
+ /* one IWRAM place for the GB3 decoder or the MP3 decoder (iwov.c copies
   * one of them in; build.py renames their .iwram sections) */
  OVERLAY : NOCROSSREFS {
   .ov_gac { *(.ov_gac .ov_gac.*) . = ALIGN(4); }
   .ov_mp3 { *(.ov_mp3 .ov_mp3.*) . = ALIGN(4); }
  } > IWRAM AT> ROM
  __overlay_start = ADDR(.ov_gac);
- __overlay_end = __overlay_start + MAX(SIZEOF(.ov_gac), SIZEOF(.ov_mp3));
- . = __overlay_end;
- .iwram_bss (NOLOAD) : {
+ /* the MP3 decoder's work buffers after .ov_mp3 (cleared by gbmp3_init) */
+ .ov_mp3_bss __overlay_start + SIZEOF(.ov_mp3) (NOLOAD) : { *(.mp3_scratch) . = ALIGN(4); __ov_mp3_bss_end = .; }
+ __overlay_end = MAX(__ov_mp3_bss_end, __overlay_start + SIZEOF(.ov_gac));
+ /* (its address given: "> IWRAM" alone would only skip the overlays, not their bss) */
+ .iwram_bss __overlay_end (NOLOAD) : {
   __iwram_bss_start = .; *(.iwram_bss .iwram_bss.*) . = ALIGN(4); __iwram_bss_end = .;
  } > IWRAM
  .data : {

@@ -76,15 +76,15 @@ struct gbv_stats {
   uint32_t menu_key_vbl, menu_drawn_vbl, resync_vbls, resync_pics;   /* 1120: SELECT taken; the menu drawn; the last restart after the menu (refreshes); pictures it decoded */
   uint32_t resync_bytes, resync_max_vbls, menu_pad[2];               /* 1136: bytes it read; the longest restart; [0]: menu closed -> next picture shown (refreshes); [1]: menus left with the kept picture (4.0) */
   /* 5.0: songs (song.c) */
-  uint32_t iwov, song_kind, song_rate, song_ms;                       /* 1152: IWRAM overlay loaded (iwov.h); 1 MP3 / 2 GAC; output rate; time on the clock (ms) */
+  uint32_t iwov, song_kind, song_rate, song_ms;                       /* 1152: IWRAM overlay loaded (iwov.h); 1 MP3 / 2 GB3; output rate; time on the clock (ms) */
   uint32_t song_total_ms, song_frames, song_cycles, song_cycles_max;  /* 1168: length (ms, 0: unknown yet); frames / blocks decoded; decoding cycles (sum; one frame's most) */
-  uint32_t song_errors, song_arena, song_seek_ms, song_mp3_mode;      /* 1184: decoder errors (frames skipped); Helix memory used; the last seek's target; Helix output mode */
+  uint32_t song_errors, song_arena, song_seek_ms, song_mp3_mode;      /* 1184: decoder errors (frames skipped); MP3 decoder memory used; the last seek's target; MP3 decoder mode */
   /* gbatime */
   uint32_t tod_ms, clock_sets, ring_kind, ring_vbl;                   /* 1200: time of day shown (ms); times set; ringing (0 no, 1 alarm, 2 countdown); refresh it began */
   uint32_t alarms_fired, snoozes, stops, missed;                      /* 1216: rings started; snoozes; stopped by A; ended unanswered (5 min) */
   uint32_t ring_default, ring_loops, imports_ok, imports_failed;      /* 1232: rings with the built-in sound; times the sound started again; imports */
   uint32_t copy_bytes, stopwatch_ms, countdown_ms, alarm_count;       /* 1248: bytes of the last import; stopwatch shown; countdown left; alarms */
-  uint32_t main_view, snd_kind, snd_errors, countdown_ends;           /* 1264: 0 clock / 1 stopwatch / 2 countdown; sound playing (0 none, 1 built-in, 2 MP3, 3 GAC: sound.h); sound files that failed; countdowns ended */
+  uint32_t main_view, snd_kind, snd_errors, countdown_ends;           /* 1264: 0 clock / 1 stopwatch / 2 countdown; sound playing (0 none, 1 built-in, 2 MP3, 3 GB3: sound.h); sound files that failed; countdowns ended */
   uint32_t clock_follows, night, clock_pad[2];                        /* 1280: 6.5: the cart clock read again while running; 6.8: night mode */
 };
 _Static_assert(__builtin_offsetof(struct gbv_stats, seek) == 256, "stats layout");

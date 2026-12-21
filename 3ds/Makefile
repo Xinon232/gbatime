@@ -1,7 +1,6 @@
 #---------------------------------------------------------------------------------
 # gbatime for the Nintendo 3DS (.3dsx for the Homebrew Launcher; .cia for the
-# HOME Menu). Copyright (c) 2026 halimj. GPL-3.0-or-later with the additional
-# permission described in ../NOTICES.md (linking with the Helix MP3 and AAC decoders).
+# HOME Menu). Copyright (c) 2026 halimj. GPL-3.0-or-later.
 #
 # The app is the GBA one (../app/src, with GBT_PORT); the 3DS layer is
 # ../app/port (port_time.c: the refresh, sound ring, clock; port_3ds.c:
@@ -25,12 +24,12 @@ VERSION   := 40.0
 BUILD     := build
 R         := ..
 A         := $(R)/app
-HELIX     := $(A)/vendor/libhelix/src/libhelix-mp3
+GBMP3     := $(A)/vendor/gbmp3
 
 ARCH      := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -marm
-DEFS      := -D__3DS__ -DGBT_PORT -DNDEBUG -DGBA_FIXED_C -DUSE_MONO_ARM -DUSE_POLYPHASE_ARM -DUSE_DCT32_ARM $(EXTRA_DEFS)
+DEFS      := -D__3DS__ -DGBT_PORT -DNDEBUG -DGBMP3_PORT $(EXTRA_DEFS)
 INCLUDE   := -I$(A)/port -I$(A)/src -I$(R)/gbasd/fatfs -I$(R)/gbasd/include \
-             -I$(HELIX) -I$(HELIX)/.. -I$(A)/vendor/superfw_font -I$(CTRU)/include
+             -I$(GBMP3) -I$(A)/vendor/superfw_font -I$(CTRU)/include
 CFLAGS    := -O2 -mword-relocations -ffunction-sections -fdata-sections -fwrapv -fno-strict-aliasing -w \
              $(ARCH) $(DEFS) $(INCLUDE)
 ASFLAGS   := $(ARCH) $(DEFS) $(INCLUDE) -Wa,-I$(A)/vendor/superfw_font -Wa,-I$(A)/data
@@ -39,29 +38,29 @@ LIBS      := -lctru -lm
 
 # The GBA build's sources, less its sound output, card drivers, cart clock,
 # IWRAM overlays, start code and C library; FatFs itself is replaced by ff_3ds.c.
-NOT       := audio diskio runtime iwov rtc mp3_copy
+NOT       := audio diskio runtime iwov rtc
 SRC_C     := $(filter-out $(addprefix $(A)/src/,$(addsuffix .c,$(NOT))),$(wildcard $(A)/src/*.c)) \
-             $(R)/gbasd/fatfs/ffunicode.c $(wildcard $(HELIX)/*.c) \
+             $(R)/gbasd/fatfs/ffunicode.c $(GBMP3)/gbmp3.c $(GBMP3)/gbmp3_fast.c \
              $(A)/port/port_time.c $(A)/port/port_3ds.c $(A)/port/ff_3ds.c
-SRC_S     := $(A)/src/fonts.S $(A)/src/default_alarm.S $(wildcard $(HELIX)/*.S)
+SRC_S     := $(A)/src/fonts.S $(A)/src/default_alarm.S
 
 # Alarm sounds in the 3DS's other formats (gbamp3's docs/NDS_PORT_PLAN.md):
 # FLAC, WAV (dr_libs), OGG Vorbis (stb_vorbis), Opus (libopus + libogg +
-# opusfile), AAC / M4A (Helix AAC): ../app/port/ext_*.c (gbamp3's).
+# opusfile), AAC / M4A (FAAD2): ../app/port/ext_*.c (gbamp3's).
 # NO_FORMATS=1 builds without them.
 FMT       := $(A)/vendor/formats
 ifneq ($(NO_FORMATS),1)
 CFLAGS    += -DGBT_FORMATS
 SRC_FMT   := $(A)/port/ext_dec.c $(A)/port/ext_kind.c $(A)/port/ext_impl.c \
-             $(wildcard $(FMT)/helix-aac/*.c) $(FMT)/stb_vorbis/stb_vorbis.c \
+             $(wildcard $(FMT)/faad2/*.c) $(FMT)/stb_vorbis/stb_vorbis.c \
              $(addprefix $(FMT)/opus/,$(shell cat $(FMT)/opus/sources.txt)) \
              $(wildcard $(FMT)/ogg/src/*.c) $(wildcard $(FMT)/opusfile/src/*.c)
 endif
-FMT_FLAGS := -I$(FMT)/helix-aac -I$(FMT)/dr_libs -I$(FMT)/stb_vorbis -I$(FMT)/opusfile/include \
+FMT_FLAGS := -I$(FMT)/faad2 -I$(FMT)/dr_libs -I$(FMT)/stb_vorbis -I$(FMT)/opusfile/include \
              -I$(FMT)/opus/include -I$(FMT)/opus/celt -I$(FMT)/opus/silk -I$(FMT)/opus/silk/float \
              -I$(FMT)/opus -I$(FMT)/ogg/include \
              -DGBAMP3_FORMATS -DOPUS_BUILD -DVAR_ARRAYS -DHAVE_LRINTF -DHAVE_LRINT -DOP_DISABLE_HTTP -DUSE_DEFAULT_STDLIB \
-             -DSTB_VORBIS_NO_PUSHDATA_API
+             -DSTB_VORBIS_NO_PUSHDATA_API -DHAVE_INTTYPES_H=1 -DHAVE_MEMCPY=1 -DHAVE_STRING_H=1 -DHAVE_STDINT_H=1 -DHAVE_SYS_TYPES_H=1 -DSTDC_HEADERS=1 -DAPPLY_DRC -DPACKAGE_VERSION='"2.11"'
 
 obj = $(BUILD)/$(subst /,_,$(subst ../,,$(basename $(1)))).o
 OFILES    := $(foreach f,$(SRC_C) $(SRC_S) $(SRC_FMT),$(call obj,$(f)))

@@ -1,6 +1,6 @@
 /* halimj, 2026. GPL-3.0-or-later.
  * The cartridge real-time clock (Seiko S-3511 on the GPIO port), for carts
- * that give games one. Off by default (Secret Settings > Real-time clock):
+ * that give games one. Off by default (Secret Settings > Real-Time Clock):
  * not every flashcart has it. */
 #ifndef APP_RTC_H
 #define APP_RTC_H

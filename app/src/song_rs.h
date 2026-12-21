@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
+/* halimj, 2026. GPL-3.0-or-later.
  * 5.0: gbamp3's resample (main.c, v1.1) for songs: linear interpolation
  * from the MP3 decoder's rate (step / scale of 32768 Hz, scale = 32768 <<
  * (shift - 1)) to 32768 Hz, the Volume Boost (gain, 256: none) once per

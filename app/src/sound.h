@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
+/* halimj, 2026. GPL-3.0-or-later.
  * gbatime's alarm sound: an .mp3 or .gac file in /gbatime (gbavideo's song
  * decoders, mono), or the built-in alarm (default_sound.h, in ROM), played
  * in a loop until it is stopped; also two pieces of wake-up music kept in

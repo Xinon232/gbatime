@@ -540,7 +540,7 @@ static int rtc_get(uint32_t *tod) {
   if (r == RTC_OK) *tod = ((uint32_t)t.hour * 3600u + t.minute * 60u + t.second) * 1000u;
   return r;
 }
-/* With Real-time clock On the GBA's own timer runs uncorrected (6.5: the
+/* With Real-Time Clock On the GBA's own timer runs uncorrected (6.5: the
  * clock is read again every 30 s, so Clock correction is not used then). */
 static void apply_correction(void) { clock_correction(save.set.rtc ? 0 : save.set.correction); }
 static int rtc_sync(void) {
@@ -796,7 +796,7 @@ static void import_screen(int from_list) {
 #ifdef GBT_FORMATS
                    .empty = "No sound files\nin this folder."};
 #else
-                   .empty = "No .mp3 or .gac files\nin this folder."};
+                   .empty = "No .mp3 or .gb3 files\nin this folder."};
 #endif
   int rescan = 1;
   for (;;) {
@@ -882,7 +882,7 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
   case I_GENERAL: fmt_s(t, "General"); fmt_s(o->right, ">"); break;
   case I_ALARMS: fmt_s(t, "Alarms"); fmt_s(o->right, ">"); break;
   case I_DISPLAY: fmt_s(t, "Display"); fmt_s(o->right, ">"); break;
-  case I_RTC: fmt_s(t, save.set.rtc ? "Real-time clock: On" : "Real-time clock: Off"); break;
+  case I_RTC: fmt_s(t, save.set.rtc ? "Real-Time Clock: On" : "Real-Time Clock: Off"); break;
   case I_FORMAT: fmt_s(t, save.set.time_format == FMT_12H ? "Time format: 6:56 pm" : "Time format: 18:56"); break;
   case I_FONT: t = fmt_s(t, "Clock font: "); fmt_s(t, font_names[save.set.clock_font ? 1 : 0]); break;
   case I_SNOOZE: t = fmt_s(t, "Snooze: "); t = fmt_u(t, snooze_minutes[save.set.snooze]); fmt_s(t, " min"); break;
@@ -906,38 +906,38 @@ static void settings_row(const struct list *l, unsigned i, struct row *o) {
 
 static const char *const about_titles[5] = {"Credits", "Controls", "Controls", "Sounds and the time", "Parts made by others"};
 static const char *const about_lines[5][9] = {
-    {"gbatime " VERSION, "(c) 2026 halimj", "GPL-3.0-or-later with", "Helix linking permission", "No warranty.",
-     "#Source:", "github.com/Xinon232/gbatime", "#More apps:", "halimj.itch.io"},
+    {"gbatime " VERSION, "(c) 2026 halimj", "GPL-3.0-or-later", "No warranty.",
+     "#Source:", "github.com/Xinon232/gbatime", "#More apps:", "halimj.itch.io", ""},
     {"#Clock", "A: alarm on / off", "Hold A 1 s: edit alarm", "START: edit alarm (as hold A)", "L / R: stopwatch, countdown",
      "#Everywhere", "SELECT: settings, L + R: lock", "Hold B 1 s: back to the clock", "Hold START 1 s: unlock"},
 #ifdef GBT_PORT
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", "Hold X 1 s: the other screen"},
 #ifdef GBT_FORMATS
-    {"#Sounds", ".mp3 .gac .flac .wav .ogg", ".opus .m4a .aac on the card.", "Import sounds... in a sound", "list copies one in.",
+    {"#Sounds", ".mp3 .gb3 .flac .wav .ogg", ".opus .m4a .aac on the card.", "Import sounds... in a sound", "list copies one in.",
      "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start."},
-    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", PORT_SD_LINE,
-     "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam (CC BY 4.0)", "#Base: gbavideo, gbamp3", "#AAC, Opus, Vorbis, FLAC, WAV:",
-     "see NOTICES.md"},
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: gbmp3, minimp3 (CC0)", PORT_SD_LINE,
+     "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam (CC BY 4.0)", "#Base: gbavideo, gbamp3", "#AAC: FAAD2 (c) Nero AG (GPL)",
+     "#Opus, Vorbis...: NOTICES.md"},
 #else
-    {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
+    {"#Sounds", "Put .mp3 or .gb3 files on the", "card. Import sounds... in a", "sound list copies one in.",
      "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start.", ""},
-    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", PORT_SD_LINE,
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: gbmp3, minimp3 (CC0)", PORT_SD_LINE,
      "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam by Imad AlFil,", "CC BY 4.0", "#Base: gbavideo, gbamp3",
      "More in NOTICES.md"},
 #endif
 #else
     {"#Ringing", "A: stop", "B: snooze", "#Stopwatch", "A: start / lap, B: stop / reset", "#Countdown", "Up / Down, Left / Right: set",
      "A: start / pause, B: reset", ""},
-    {"#Sounds", "Put .mp3 or .gac files on the", "card. Import sounds... in a", "sound list copies one in.",
+    {"#Sounds", "Put .mp3 or .gb3 files on the", "card. Import sounds... in a", "sound list copies one in.",
      "#The time", "Carts with a clock: the time", "comes from it (Settings,", "General). Others: set it at", "every start."},
-    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: Helix (RealNetworks RPSL)", "#SD card: gbaSD and FatFs",
+    {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: gbmp3, minimp3 (CC0)", "#SD card: gbaSD and FatFs",
      "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam by Imad AlFil,", "CC BY 4.0", "#Base: gbavideo, gbamp3",
      "More in NOTICES.md"},
 #endif
 };
 
-/* Real-time clock Off -> On: the clock is read at once; it stays Off when
+/* Real-Time Clock Off -> On: the clock is read at once; it stays Off when
  * none answers (or it has not been set). */
 static void rtc_turn_on(void) {
   int r = rtc_sync();
@@ -949,12 +949,12 @@ static void rtc_turn_on(void) {
     static char t[80];
     char *o = fmt_s(t, "Clock found. The time is\nnow taken from it: ");
     fmt_hm(o, now_minute());
-    wait_ok("Real-time clock", t);
+    wait_ok("Real-Time Clock", t);
   } else {
     static char t[200];
     char *o = fmt_s(t, rtc_problem(r));
-    fmt_s(o, "\nReal-time clock stays Off.");
-    wait_ok("Real-time clock", t);
+    fmt_s(o, "\nReal-Time Clock stays Off.");
+    wait_ok("Real-Time Clock", t);
   }
 }
 
@@ -976,7 +976,7 @@ static void settings_page(const char *title, const uint8_t *items, unsigned n, u
   uint8_t top[5];
   const uint8_t *fixed = items;
   for (;;) {
-    if (fixed == page_general) {                      /* 6.5: Clock correction only while Real-time clock is Off */
+    if (fixed == page_general) {                      /* 6.5: Clock correction only while Real-Time Clock is Off */
       unsigned k = save.set.rtc ? 2u : 3u;
       if (l.count && k != l.count && l.sel >= k) l.sel = k - 1;
       l.count = k;
@@ -1716,7 +1716,7 @@ int main(void) {
     if (rtc_allowed()) {
       rr = rtc_sync();
       if (rr == RTC_OK) save.set.rtc = 1;
-      else if (rr == RTC_NOT_SET) wait_ok("Real-time clock", "This cart has a clock, but it\nhas not been set. Set it in\nthe flashcart's menu, then turn\nReal-time clock On in\nSettings, General.");
+      else if (rr == RTC_NOT_SET) wait_ok("Real-Time Clock", "This cart has a clock, but it\nhas not been set. Set it in\nthe flashcart's menu, then turn\nReal-Time Clock On in\nSettings, General.");
     }
     save_now();
   }
@@ -1727,8 +1727,8 @@ int main(void) {
       save_now();
       static char t[200];
       char *o = fmt_s(t, rtc_problem(rr));
-      fmt_s(o, "\nReal-time clock is now Off:\nset the time.");
-      wait_ok("Real-time clock", t);
+      fmt_s(o, "\nReal-Time Clock is now Off:\nset the time.");
+      wait_ok("Real-Time Clock", t);
     }
   }
   apply_correction();

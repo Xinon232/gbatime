@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
+/* halimj, 2026. GPL-3.0-or-later.
  * 5.0: a song's MP3 sound to 32768 Hz (song_rs.h). ARM code in the MP3
  * decoder's IWRAM overlay (iwov.h), as gbamp3's resample: from ROM it took
  * over a third of a 320 kbps frame's time. */
@@ -23,8 +23,8 @@ unsigned song_resample(struct song_rs *r, const int16_t *in, unsigned n, gbv_smp
     if (!have) { pl = l; have = 1; ph = 0; }
     int dl = l - pl;
     while (ph <= sc && w < max) {
-#ifdef __3DS__
-      int y = pl + ((dl * (int)(((uint64_t)ph << 14) / sc) + 8192) >> 14) + e;   /* (any scale: the 3DS's 44151 Hz too) */
+#ifdef GBT_PORT
+      int y = ph == sc ? l : pl + ((dl * (int)(((uint64_t)ph << 14) / sc) + 8192) >> 14);   /* (any scale; the song's own rate: as it is) */
 #else
       int y = pl + ((dl * (int)(ph >> sh) + 8192) >> 14) + e;   /* (ph >> sh: 0 .. 16384) */
 #endif

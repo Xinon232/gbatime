@@ -73,7 +73,7 @@ void clock_set(uint32_t tod_ms) {
   STATS->clock_sets++;
 }
 
-/* 6.5: the cart's clock read again while running (Real-time clock On): the
+/* 6.5: the cart's clock read again while running (Real-Time Clock On): the
  * time follows it to the nearest day, so a read just after midnight does not
  * go back a day; snooze and the alarm check go on unchanged. */
 void clock_follow(uint32_t tod_ms) {

@@ -2,12 +2,12 @@
 # halimj, 2026. GPL-3.0-or-later.
 """gbatime in the emulator (mGBA with gbaSD's cart models): setting the
 time, the clock's accuracy and correction, alarms with the built-in sound,
-an MP3 and a GAC file (and a missing file), snooze, a missed alarm, the
+an MP3 and a GB3 file (and a missing file), snooze, a missed alarm, the
 countdown (also in the background and while locked), the stopwatch, the
 lock, importing a sound, editing and deleting alarms, the settings and the
 save. The core runs on all three cart models (SuperCard SD, EZ-Flash Omega,
-EverDrive GBA). GAC files are made with gbamp3's tools/gbacache.py (GBAMP3 =
-its repository, default ../gbamp3-dev or ../gbamp3); without it the GAC
+EverDrive GBA). GB3 files are made with gbamp3's tools/gbacache.py (GBAMP3 =
+its repository, default ../gbamp3-dev or ../gbamp3); without it the GB3
 check is skipped.
 
   python3 tests/test_app.py [--work DIR] [--models all|supercard] [--sheet docs/screens.png]
@@ -59,7 +59,7 @@ def media(w):
         sys.path.insert(0, str(tools))
         import numpy as np
         import gbacache as g
-        p = w / 'Morning.gac'
+        p = w / 'Morning.gb3'
         if not p.exists():
             raw = subprocess.run(['ffmpeg', '-v', 'error', '-i', str(m['mp3']), '-ar', '32768', '-ac', '2', '-f', 's16le', '-'],
                                  capture_output=True, check=True).stdout
@@ -148,7 +148,7 @@ def t_boot_clock(c):
 
 def t_rtc(c):
     """6.0: the first start looks for the cart's clock once (never on the
-    SuperCard); found and set: Real-time clock On, the time from it at every
+    SuperCard); found and set: Real-Time Clock On, the time from it at every
     start, no Set time in Settings. Never set: a message, it stays Off. The
     toggle (Settings, General) reads it when turned On. gbatime never writes
     the clock."""
@@ -166,7 +166,7 @@ def t_rtc(c):
     d = c.run(img, keys('w20:', '+20:SELECT', 'w6:', '+20:A', '+30:'), model='everdrive', extra_env=env, max_frames=frames(30))
     check('rtc: next start: the time from the clock; Settings has no Set time (A on the first row opens General)',
           d['rtc_state'] == 1 and d['screen'] == G and d['rtc_reads'] == 1, f"state {d['rtc_state']}, screen {d['screen']}, reads {d['rtc_reads']}")
-    check('rtc: General with the clock On has no Clock correction (Real-time clock, Time format)', d['count'] == 2, f"rows {d['count']}")
+    check('rtc: General with the clock On has no Clock correction (Real-Time Clock, Time format)', d['count'] == 2, f"rows {d['count']}")
     for model in ('everdrive', 'omega', 'supercard'):
         img = c.card()
         d = c.run(img, keys(set_time(6, 59), 'w20:', '+30:'), model=model, max_frames=frames(30))
@@ -186,17 +186,17 @@ def t_rtc(c):
         check(f'rtc: On without a clock ({model}, e.g. another cart): a message, turned Off (saved), the time editor, Set time back in Settings',
               d['rtc_state'] == 2 and d['clock_sets'] == 1 and sv and sv[1]['rtc'] == 0 and d['screen'] == SCR['SETTINGS'] and d['count'] == 5,
               f"state {d['rtc_state']}, sets {d['clock_sets']}, saved {sv and sv[1]}, screen {d['screen']}, rows {d['count']}")
-    # Settings > General > Real-time clock: Off -> On (read at once, saved); On -> Off (Set time is back above General)
+    # Settings > General > Real-Time Clock: Off -> On (read at once, saved); On -> Off (Set time is back above General)
     img = c.card(save=common.save_bytes())             # (looked for before: Off)
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', f'w{G}:', '+20:A', f'w{M}:', '+30:A', f'w{G}:', '+20:'),
               model='everdrive', extra_env=env, max_frames=frames(40))
     sv = newest_save(img, c.work)
     t = d['tod_ms'] - (7 * 3600 + 15 * 60 + 30) * 1000
-    check('rtc: General > Real-time clock On: read at once, the time from it, saved', sv and sv[1]['rtc'] == 1 and d['rtc_state'] == 1
+    check('rtc: General > Real-Time Clock On: read at once, the time from it, saved', sv and sv[1]['rtc'] == 1 and d['rtc_state'] == 1
           and 0 <= t < 30000, f"saved {sv and sv[1]}, state {d['rtc_state']}, {t} ms")
     d = c.run(img, keys('w20:', '+20:SELECT', 'w6:', '+20:A', f'w{G}:', '+20:A', '+20:B', 'w6:', '+20:'), model='everdrive', extra_env=env, max_frames=frames(40))
     sv = newest_save(img, c.work)
-    check('rtc: Real-time clock Off: saved; back on top, Set time is there again (General stays selected)', sv and sv[1]['rtc'] == 0
+    check('rtc: Real-Time Clock Off: saved; back on top, Set time is there again (General stays selected)', sv and sv[1]['rtc'] == 0
           and d['screen'] == SCR['SETTINGS'] and d['sel'] == 1 and d['count'] == 5, f"saved {sv and sv[1]}, sel {d['sel']}, rows {d['count']}")
     img = c.card()
     d = c.run(img, keys(set_time(8, 0), 'w20:', '+20:SELECT', 'w6:', '+20:DOWN', '+10:A', f'w{G}:', '+20:A', f'w{M}:', '+30:A', f'w{G}:', '+20:'),
@@ -288,7 +288,7 @@ def t_alarm_music(c, name, model):
     d = ring_run(c, img, log, model=model, after=f'+{frames(30)}:A')
     busy = 100 * d['song_cycles'] / (d['song_frames'] * 1152 / 44100 * 16777216) if d['song_frames'] else 0
     check(f'built-in music {name} ({model}): plays from the ROM, 30 s without a gap', d['stops'] == 1 and d['ring_default'] == 0 and d['song_frames'] > 1000
-          and d['underruns'] == 0 and d['song_errors'] == 0 and d['snd_errors'] == 0 and d['song_mp3_mode'] == 2,
+          and d['underruns'] == 0 and d['song_errors'] == 0 and d['snd_errors'] == 0 and d['song_mp3_mode'] == 1,
           f"frames {d['song_frames']} underruns {d['underruns']} errors {d['song_errors']} mode {d['song_mp3_mode']} decoder {busy:.0f} % of the CPU")
     check(f'built-in music {name} ({model}): heard', rms(log) > 25, f'rms {rms(log):.0f}')
 
@@ -788,7 +788,7 @@ def main():
     m = media(work)
     tests = [('boot', lambda: t_boot_clock(c)), ('rtc', lambda: t_rtc(c)), ('correction', lambda: t_correction(c)), ('default', lambda: t_alarm_default(c)),
              ('mp3', lambda: [t_alarm_file(c, m, 'mp3', x) for x in models]),
-             ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GAC (no gbamp3 tools)')),
+             ('gac', lambda: t_alarm_file(c, m, 'gac') if 'gac' in m else print('skip GB3 (no gbamp3 tools)')),
              ('hard', lambda: [t_alarm_hard(c, x) for x in models]),
              ('music', lambda: [t_alarm_music(c, n, x) for n in ('*morning', '', '*wake') for x in models]), ('missing', lambda: t_alarm_missing(c)), ('snooze', lambda: t_snooze_missed(c)), ('countdown', lambda: t_countdown(c)),
              ('stopwatch', lambda: t_stopwatch(c)), ('lock', lambda: t_lock(c)), ('locks', lambda: t_lock_styles(c)), ('black', lambda: t_lock_black(c)), ('night', lambda: t_night(c)), ('flicker', lambda: t_no_flicker(c)), ('volume', lambda: t_volume(c, m)), ('listen', lambda: t_pick_listen(c)), ('names', lambda: t_long_names(c, m)), ('info', lambda: t_info_size(c)),

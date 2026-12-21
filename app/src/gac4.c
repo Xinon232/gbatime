@@ -1,5 +1,5 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
- * gbavideo 5.0: the GAC v4 file parser of gbamp3 17.0 (player/src/gac4.c:
+/* halimj, 2026. GPL-3.0-or-later.
+ * gbavideo 5.0: the GB3 v4 file parser of gbamp3 17.0 (player/src/gac4.c:
  * header, metadata, seek table, block frame count); the block decoder is
  * gbv_gac.c's (gbv_gac_block). GAC_FORMAT.md in gbamp3 has the format. */
 #include "gac4.h"
@@ -10,7 +10,7 @@ int gac_header(const unsigned char*p,unsigned bytes,unsigned file_size,struct Ga
  static const unsigned char magic[8]={'G','B','C','A','C','H','E',0};
  if(bytes<16)return 0;
  for(unsigned j=0;j<8;j++)if(p[j]!=magic[j])return 0;
- if(!p[9]&&p[8]>=1&&p[8]<=3)return -1;                /* GAC v1..v3: reconvert */
+ if(!p[9]&&p[8]>=1&&p[8]<=3)return -1;                /* GB3 v1..v3: reconvert */
  if(bytes!=GAC_HEADER||p[8]!=4||p[9]||p[10]!=64||p[11]||le32(p+12)!=3||le32(p+24)!=GAC_BLOCK||le32(p+44)!=512)return 0;
  unsigned rate=le32(p+16),channels=le32(p+20),blocks=le32(p+28),total=le32(p+32),seek=le32(p+36),audio=le32(p+40),art=le32(p+48);
  if(rate!=32768&&rate!=44151)return 0;

@@ -110,12 +110,12 @@ static void service(void) {
 int port_width_changed(void) { return 0; }   /* (both DS screens are 256 x 192) */
 
 /* ---- sound (gbamp3's DS port) ---- */
-#define HW_N 1024u
-#define MIX_PERIOD 512u   /* the DS mixer: 33.5 MHz / 1024 = 32.7 kHz */
+#include "ds_rate.h"
+#include "audio.h"
+#define HW_N 4096u
 static int16_t hwL[HW_N] __attribute__((aligned(32))), hwR[HW_N] __attribute__((aligned(32)));
 static unsigned hw_w, running, chL = ~0u, chR = ~0u;
-static unsigned rs_on, rs_step, rs_ph;
-static int rs_l, rs_r;
+static struct DsRate rs;
 static void (*sound_fn)(void);
 static void timer0(void) { if (sound_fn) sound_fn(); }
 static void flush(unsigned from, unsigned to) {
@@ -123,21 +123,7 @@ static void flush(unsigned from, unsigned to) {
   else if (to < from) { flush(from, HW_N); flush(0, to); }
 }
 void port_audio_put(const int16_t *l, const int16_t *r, unsigned at) {
-  unsigned w = hw_w;
-  if (!rs_on) {
-    for (unsigned i = 0; i < 16; i++) { unsigned p = (at + i) & 16383u; hwL[w + i] = l[p]; hwR[w + i] = r[p]; }
-    hw_w = (w + 16) & (HW_N - 1); flush(w, hw_w); return;
-  }
-  int xl[17], xr[17]; xl[0] = rs_l; xr[0] = rs_r;
-  for (unsigned i = 0; i < 16; i++) { unsigned p = (at + i) & 16383u; xl[i + 1] = l[p]; xr[i + 1] = r[p]; }
-  unsigned ph = rs_ph;
-  while (ph < (16u << 16)) {
-    unsigned i = ph >> 16, f = ph & 0xffff;
-    hwL[w] = (int16_t)(xl[i] + (int)(((int64_t)(xl[i + 1] - xl[i]) * (int)f + 32768) >> 16));
-    hwR[w] = (int16_t)(xr[i] + (int)(((int64_t)(xr[i + 1] - xr[i]) * (int)f + 32768) >> 16));
-    w = (w + 1) & (HW_N - 1); ph += rs_step;
-  }
-  rs_ph = ph - (16u << 16); rs_l = xl[16]; rs_r = xr[16];
+  unsigned w = ds_rate_put(&rs, l, r, at, AUDIO_RING - 1u, hwL, hwR, hw_w, HW_N - 1);
   flush(hw_w, w); hw_w = w;
 }
 static void kill(void) {
@@ -149,16 +135,21 @@ void port_audio_begin(unsigned period) {
   TIMER0_CR = 0; running = 0; kill();
   memset(hwL, 0, sizeof hwL); memset(hwR, 0, sizeof hwR); DC_FlushRange(hwL, sizeof hwL); DC_FlushRange(hwR, sizeof hwR);
   hw_w = 0;
-  rs_on = period < MIX_PERIOD; rs_step = (MIX_PERIOD << 16) / period; rs_ph = 0; rs_l = rs_r = 0;
+  int dsi = isDSiMode();
+  if (period & 0x80000000u) ds_rate_begin(&rs, period & 0xffffffu, dsi);
+  else { ds_rate_begin(&rs, (16777216u + period / 2) / period, dsi); ds_rate_clock(&rs, 32u * period); }   /* exactly the picture's clock */
 }
 void port_audio_run(unsigned period, void (*irq)(void)) {
-  unsigned out = rs_on ? MIX_PERIOD : period, freq = (BUS_CLOCK / 2 + out / 2) / out;
+  (void)period;
+  /* the channels count 16.76 MHz cycles: exactly one sample per sample of the mixer */
+  unsigned per = rs.mix / 2, freq = (BUS_CLOCK / 2 + per / 2) / per;
   sound_fn = irq;
   int l = soundPlaySample(hwL, SoundFormat_16Bit, sizeof hwL, (u16)freq, 127, 0, true, 0);
   int r = soundPlaySample(hwR, SoundFormat_16Bit, sizeof hwR, (u16)freq, 127, 127, true, 0);
   chL = l < 0 ? ~0u : (unsigned)l; chR = r < 0 ? ~0u : (unsigned)r;
-  TIMER0_DATA = (uint16_t)(65536u - 32u * period);
-  TIMER0_CR = TIMER_ENABLE | TIMER_IRQ_REQ | TIMER_DIV_1;
+  int slow = rs.t16 > 65535u;
+  TIMER0_DATA = (uint16_t)(65536u - (slow ? rs.t16 / 64u : rs.t16));
+  TIMER0_CR = TIMER_ENABLE | TIMER_IRQ_REQ | (slow ? TIMER_DIV_64 : TIMER_DIV_1);
   running = 1;
 }
 void port_audio_halt(void) {

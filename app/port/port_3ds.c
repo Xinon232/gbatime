@@ -202,6 +202,7 @@ static unsigned dsp_ok, running, fill_buf, fill_pos, period_now;
 static uint64_t clock_at, clock_done;   /* without the DSP: samples due by the clock */
 static void (*sound_fn)(void);
 static LightEvent wake_ev;
+static float hz_of(unsigned p) { return p & 0x80000000u ? (float)(p & 0xffffffu) : (float)SYSCLOCK_ARM11 / 16.0f / (float)p; }
 static int16_t silent[BUF_N * 2];
 static void dsp_frame(void *p) { (void)p; LightEvent_Signal(&wake_ev); }
 void port_audio_put(const int16_t *l, const int16_t *r, unsigned at) {
@@ -234,7 +235,7 @@ static void sound_thread(void *arg) {
         queue(b); fill_buf = (b + 1) % NBUF;
       }
     } else {
-      uint64_t due = (svcGetSystemTick() - clock_at) / 16 / period_now;
+      uint64_t due = (uint64_t)((double)(svcGetSystemTick() - clock_at) * hz_of(period_now) / SYSCLOCK_ARM11);
       while (running && clock_done + BUF_N <= due) { fill_buf = 0; fill(); clock_done += BUF_N; }
     }
     LightEvent_Signal(&tick_ev);
@@ -251,8 +252,8 @@ void port_audio_run(unsigned period, void (*irq)(void)) {
   port_irq_off();
   sound_fn = irq; period_now = period;
   if (dsp_ok) {
-    ndspChnReset(0); ndspChnSetInterp(0, NDSP_INTERP_LINEAR);
-    ndspChnSetRate(0, (float)SYSCLOCK_ARM11 / 16.0f / (float)period);   /* the refresh's clock */
+    ndspChnReset(0); ndspChnSetInterp(0, NDSP_INTERP_POLYPHASE);
+    ndspChnSetRate(0, hz_of(period));   /* the refresh's clock */
     ndspChnSetFormat(0, NDSP_FORMAT_STEREO_PCM16);
     float mix[12] = {1.0f, 1.0f}; ndspChnSetMix(0, mix);
     running = 1;

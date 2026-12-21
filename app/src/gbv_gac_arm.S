@@ -1,5 +1,5 @@
 /* halimj, 2026. GPL-3.0-or-later.
- * GAC order-8 LPC synthesis for ARM7TDMI, gbamp3's gac4_synth8 (player/src/gac4_arm.S).
+ * GB3 order-8 LPC synthesis for ARM7TDMI, gbamp3's gac4_synth8 (player/src/gac4_arm.S).
  * void gbv_gac_synth8(int32_t *x, const int32_t *c, const int32_t *r)
  * For i = 0..31: x[i] = clamp16(((2048 + sum_k c[k] * x[i-1-k]) mod 2^32 >> 12) + r[i]),
  * with x[-8..-1] the history and r[i] = q[i] * step. Same result as synth()

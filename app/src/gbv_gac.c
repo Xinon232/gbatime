@@ -1,5 +1,5 @@
 /* halimj, 2026. GPL-3.0-or-later.
- * GAC sound decoder (audio format 3): gbamp3's GAC v4 decoder (player/src/
+ * GB3 sound decoder (audio format 3): gbamp3's GB3 v4 decoder (player/src/
  * gac4.c: the bit reader, the subblock residuals, the LPC synthesis, the
  * step-up of the reflection coefficients; gac4_arm.S: the order-8
  * synthesis), for one block per packet:
@@ -194,7 +194,7 @@ void gbv_gac_decode16(const uint8_t *src, unsigned bytes, unsigned n, int16_t *o
   decode(src, bytes, n, emit16, &o);
 }
 
-/* ---- 5.0: GAC song files (gbamp3's .gac): 1024-byte blocks, mono as their mid ----
+/* ---- 5.0: GB3 song files (gbamp3's .gac): 1024-byte blocks, mono as their mid ----
  * A block (GAC_FORMAT.md in gbamp3): u16 frames, u8 mid order | side order
  * << 4, u8 bit 0 side silent, u8 mid / side initial step index, the mid then
  * side reflection codes (+ a zero byte to an even offset), the mid then side
@@ -212,6 +212,12 @@ void gbv_gacblk_begin(struct gbv_gacblk *g, const uint8_t *b, unsigned channels,
   g->order = om;
   for (unsigned k = 0; k < 8; k++)
     g->x[7 - k] = k < om ? (int16_t)(b[pos + 2 * k] | b[pos + 2 * k + 1] << 8) : 0;
+  /* 5.1: the side's predictor and history (after the mid's), for stereo output */
+  step_up(b + refl + om, os, g->cs);
+  g->order_s = os;
+  for (unsigned k = 0; k < 8; k++)
+    g->xs[7 - k] = k < os ? (int16_t)(b[pos + 2 * om + 2 * k] | b[pos + 2 * om + 2 * k + 1] << 8) : 0;
+  g->prev = os ? g->xs[7] : 0;
   pos += 2 * (om + os);
   g->idx_m = b[4] < 1 ? 1u : b[4] > 63 ? 63u : b[4];
   g->idx_s = b[5] < 1 ? 1u : b[5] > 63 ? 63u : b[5];
@@ -250,3 +256,79 @@ CODE unsigned gbv_gacblk_units(struct gbv_gacblk *g, unsigned units, gbv_smp *a,
   *err = o.err;
   return out;
 }
+
+#ifdef GBT_PORT
+/* ---- 5.1: stereo output of a GB3 song (gbamp3's gac4_decode, stereo) ----
+ * Side sample k of a unit is frame 2k + 1; even frames take the mean of it
+ * and the one before (GAC_FORMAT.md, Stereo reconstruction). L = M + S,
+ * R = M - S, each noise shaped to 8 bits as gbamp3:
+ *   w = clamp(v + e, -32768, 32639), q = (w + 128) >> 8, e = w - 256 q. */
+#ifdef GBT_PORT
+#define SH8(v, e, out) { (void)e; out = (gbv_smp)clamp16(v); }
+#else
+#define SH8(v, e, out) { int w_ = (v) + e; if (w_ > 32639) w_ = 32639; else if (w_ < -32768) w_ = -32768; \
+    int q_ = (w_ + 128) >> 8; e = w_ - (q_ << 8); out = (int8_t)q_; }
+#endif
+CODE unsigned gbv_gacblk_units_lr(struct gbv_gacblk *g, unsigned units, gbv_smp *l, gbv_smp *rr, int gain, int32_t *err) {
+  struct rd r = {g->acc, g->cnt, g->p, g->end, g->idx_m};
+  int32_t q[32], *x = g->x, *xs = g->xs;
+  int el = err[0], er = err[1], prev = g->prev;
+  unsigned out = 0;
+  for (unsigned u = 0; u < units && g->left; u++) {
+    residuals(&r, q); synth(x + 8, g->c, q, g->order);
+    residuals(&r, q); synth(x + 40, g->c, q, g->order);
+    if (g->side) {
+      unsigned im = r.idx;
+      r.idx = g->idx_s;
+      residuals(&r, q);
+      g->idx_s = r.idx;
+      r.idx = im;
+      synth(xs + 8, g->cs, q, g->order_s);
+    } else {
+      for (unsigned k = 8; k < 40; k++) xs[k] = 0;
+    }
+    unsigned n = g->left < 64 ? g->left : 64, i = 0;
+    g->left -= n;
+    if (g->skip) { i = g->skip < n ? g->skip : n; g->skip -= i; }
+    const int32_t *m = x + 8, *sd = xs + 8;
+#ifndef GBT_PORT
+    if (gain == 256 && i == 0 && n == 64 && !(((uintptr_t)(l + out) | (uintptr_t)(rr + out)) & 3)) {
+      /* the usual unit: whole, 0 dB, word aligned: four samples a word */
+      uint32_t *wl = (uint32_t *)(l + out), *wr = (uint32_t *)(rr + out);
+      for (unsigned k = 0; k < 32; k += 2) {
+        int s1 = sd[k], s0 = (prev + s1) >> 1, s3 = sd[k + 1], s2 = (s1 + s3) >> 1;
+        prev = s3;
+        const int32_t *mm = m + 2 * k;
+        int8_t a0, a1, a2, a3, b0, b1, b2, b3;
+        SH8(mm[0] + s0, el, a0) SH8(mm[0] - s0, er, b0)
+        SH8(mm[1] + s1, el, a1) SH8(mm[1] - s1, er, b1)
+        SH8(mm[2] + s2, el, a2) SH8(mm[2] - s2, er, b2)
+        SH8(mm[3] + s3, el, a3) SH8(mm[3] - s3, er, b3)
+        *wl++ = (uint8_t)a0 | (uint32_t)(uint8_t)a1 << 8 | (uint32_t)(uint8_t)a2 << 16 | (uint32_t)(uint8_t)a3 << 24;
+        *wr++ = (uint8_t)b0 | (uint32_t)(uint8_t)b1 << 8 | (uint32_t)(uint8_t)b2 << 16 | (uint32_t)(uint8_t)b3 << 24;
+      }
+      out += 64;
+    } else
+#endif
+    for (unsigned f = 0; f < 64; f += 2) {
+      int s1 = sd[f >> 1], s0 = (prev + s1) >> 1;
+      prev = s1;
+      for (unsigned h = 0; h < 2; h++) {
+        unsigned ff = f + h;
+        if (ff < i || ff >= n) continue;
+        int sv = h ? s1 : s0, vl = m[ff] + sv, vr = m[ff] - sv;
+        if (gain != 256) { vl = boost_apply(vl, gain); vr = boost_apply(vr, gain); }
+        SH8(vl, el, l[out]);
+        SH8(vr, er, rr[out]);
+        out++;
+      }
+    }
+    for (unsigned k = 0; k < 8; k++) { x[k] = x[64 + k]; xs[k] = xs[32 + k]; }
+  }
+  g->acc = r.acc; g->cnt = r.cnt; g->p = r.p; g->idx_m = r.idx; g->prev = prev;
+  err[0] = el; err[1] = er;
+  return out;
+}
+
+#undef SH8
+#endif

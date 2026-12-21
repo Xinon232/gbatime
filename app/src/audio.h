@@ -10,6 +10,12 @@ extern volatile uint32_t keys_now, keys_seen;   /* sampled by the interrupt (inp
 unsigned keys_take_edges(void);                  /* test build GBV_KEY_LATCH only */
 void irq_handler(void);
 void audio_reset(uint32_t abs);
+#ifdef GBT_PORT
+/* The DS and 3DS: audio_start also takes a rate of its own; 1: a is the left
+ * side and b the right (0: their sum on both). */
+#define AUDIO_HZ(rate) (0x80000000u | (rate))
+void audio_set_stereo(unsigned on);
+#endif
 void audio_start(unsigned timer_reload);
 void audio_stop(void);
 int audio_running(void);

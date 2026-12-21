@@ -1,36 +1,22 @@
 # Credits and licences
 
 gbatime is by **halimj** (halimj.itch.io),
-**GPL-3.0-or-later** (see `LICENSE`), with the additional permission below.
+**GPL-3.0-or-later** (see `LICENSE`).
 Files written for this project start with "halimj, 2026.
 GPL-3.0-or-later."
 
-Additional permission under GNU GPL version 3 section 7:
-
-If you modify this Program, or any covered work, by linking or combining it
-with the Helix MP3 decoder (or a modified version of that library),
-containing parts covered by the terms of the RealNetworks Public Source
-License 1.0, the licensor of this Program grants you additional permission
-to convey the resulting work. Corresponding Source for a non-source form of
-such a combination shall include the source code for the parts of the Helix
-MP3 decoder used as well as that of the covered work.
-
-halimj grants the same additional permission for his files in
-`gbasd/`.
-
 ## Code from other projects
 
-- **gbavideo** (halimj, GPL-3.0-or-later, with the same additional
-  permission): gbatime is built on its app: start-up, runtime, linker script
+- **gbavideo** (halimj, GPL-3.0-or-later): gbatime is built on its app: start-up, runtime, linker script
   and build, the sound output (9 bits on DirectSound A + B) and interrupt
   handler, keys, fonts and text, the list widget and screens (`ui.c`), the
   folder listing (`browse.c`), the save scheme, the song file reader
-  (`songfile.c`), the GAC decoder (`gbv_gac.c`, `gbv_gac_arm.S`,
+  (`songfile.c`), the GB3 decoder (`gbv_gac.c`, `gbv_gac_arm.S`,
   `gbv_gac_tables.h`, `gac4.c`) and the MP3 glue (`sound.c` follows its
   `song.c`), the IWRAM overlays and the emulator test runner.
-- **gbamp3** (halimj, GPL-3.0-or-later): through gbavideo, the GAC v4
-  codec, the MP3 decoder's set-up (mono synthesis, band choice), the
-  resampler (`song_rs.c`), `mp3_header.c`, `mp3_copy.c`, `systime.h`, the
+- **gbamp3** (halimj, GPL-3.0-or-later): through gbavideo, the GB3 v4
+  codec (called GAC before 40.0), the MP3 decoder, the
+  resampler (`song_rs.c`), `mp3_header.c`, the
   Volume Boost limiter (`boost.h`, `boost_table.h`).
 - **gbaSD** (`gbasd/`, git submodule, https://github.com/Xinon232/gbaSD,
   pinned to 3ee9d37) by halimj, **GPL-3.0-or-later**: cart detection,
@@ -39,13 +25,11 @@ halimj grants the same additional permission for his files in
   SuperCard SD driver by David Guillen Fandos (GPL-3.0-or-later), krikzz's
   EverDrive GBA SD code (edio-gba, **MIT**) and **FatFs R0.15** by ChaN
   (permissive licence in each file).
-- **Helix MP3 decoder — RealNetworks Public Source License 1.0.**
-  **Helix DNA Client technology included. Copyright (c) RealNetworks, Inc.,
-  1995-2002. All rights reserved.** Jon Recker / Ken Cooke (Helix MP3
-  decoder), RealNetworks, Phil Schatzmann (arduino-libhelix). gbamp3's
-  modified copy is in `app/vendor/libhelix` with its licence texts
-  (`RPSL.txt`, `LICENSE.txt`, `RCSL.txt`) and its list of changes
-  (`MODIFICATIONS.md`).
+- **gbmp3** (`app/vendor/gbmp3`, halimj, GPL-3.0-or-later; gbamp3's MP3
+  decoder). Its Huffman, scale factor and window tables and the way it reads
+  the bit stream come from **minimp3** by lieff and contributors
+  (https://github.com/lieff/minimp3, **CC0**, public domain;
+  `app/vendor/gbmp3/LICENSE.minimp3`).
 - **SuperFW font renderer, UTF-8 helpers and font data** by David Guillen
   Fandos, **GPL-3.0-or-later** (`app/vendor/superfw_font`, see its
   `NOTICE.txt`).
@@ -89,10 +73,9 @@ The DS build carries smaller copies of the same two pieces
 - **3DS sound formats** (`app/vendor/formats`, gbamp3's copies, as in gbavideo; linked
   only into the 3DS build, for alarm sounds in AAC / M4A, Ogg Vorbis, Opus,
   FLAC and WAV):
-  - Helix AAC decoder: **Helix DNA Client technology included. Copyright (c)
-    RealNetworks, Inc., 1995-2005. All rights reserved.** RealNetworks Public
-    Source License 1.0; by Jon Recker and Ken Cooke; the Arduino version
-    (arduino-libhelix, Phil Schatzmann), with gbamp3's small stand-in headers.
+  - FAAD2 (`libfaad`), the AAC decoder: **Code from FAAD2 is copyright (c)
+    Nero AG, www.nero.com**; by M. Bakker and contributors, GPL-2.0-or-later
+    (its `COPYING`); https://github.com/knik0/faad2.
   - libopus 1.5.2, libogg 1.3.5 and opusfile 0.12: Xiph.Org Foundation and
     contributors, BSD 3-clause licenses (their `COPYING` files).
   - stb_vorbis (Sean Barrett): public domain or MIT (its `LICENSE`).

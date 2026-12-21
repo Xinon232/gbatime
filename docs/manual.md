@@ -4,7 +4,7 @@
 
 gbatime turns the Game Boy Advance into an alarm clock. It shows the time
 in big digits, rings up to ten alarms every day, and has a stopwatch and a
-countdown. An alarm plays an `.mp3` or `.gac` file from the SD card of a
+countdown. An alarm plays an `.mp3` or `.gb3` file from the SD card of a
 SuperCard SD, EZ-Flash Omega or EverDrive GBA, or one of two built-in
 pieces of wake-up music (*Motivation*, the default, and *Morning*).
 Ringing, A stops it and B snoozes it. L+R locks the keys while the screen
@@ -13,7 +13,7 @@ keeps showing the time.
 ## Quickstart
 
 1. **Copy** `gbatime.gba` anywhere on the SD card, and the sounds you want
-   to wake up to (`.mp3`, or gbamp3's `.gac`) anywhere too.
+   to wake up to (`.mp3`, or gbamp3's `.gb3`) anywhere too.
 2. **Start** `gbatime.gba`. Set the time first: Up / Down change the hours,
    Right moves to the minutes, A confirms. (A flashcart with its own clock:
    gbatime finds it and takes the time from it, see *The time*.)
@@ -40,7 +40,7 @@ stop.
   fast or slow. If your clock gains or loses time, set how many seconds a
   day it is off (-60 to +60). Example: it is 4 seconds slow after one day,
   choose +4.
-  It is only in Settings while *Real-time clock* is Off: with the cart's
+  It is only in Settings while *Real-Time Clock* is Off: with the cart's
   clock, the time is always taken from it, so no correction is needed.
 
 ### Flashcarts with a clock
@@ -50,19 +50,19 @@ paks (on some it must be switched on in the cart's own menu, for example
 the EverDrive GBA's or the EZ-Flash Omega's RTC option).
 
 - **The first start** looks for that clock once. When it answers with a
-  time, *Real-time clock* (Settings, General) turns **On** by itself.
+  time, *Real-Time Clock* (Settings, General) turns **On** by itself.
 - **On**: the time comes from the cart's clock at every start and again
   every 30 seconds while gbatime runs, so it never drifts. gbatime does not
   ask for it: *Set time* and *Clock correction* are not in Settings then.
   The time and the date are set in the flashcart's menu only; gbatime never
   changes the cart's clock.
 - **Another flashcart without a clock** (or with its clock switched off):
-  when *Real-time clock* is On but no clock answers at the start, gbatime
+  when *Real-Time Clock* is On but no clock answers at the start, gbatime
   says so, turns it **Off** and asks for the time. On a cart with a clock
   again, turn it On in Settings, General.
 - **A clock that was never set** (or whose battery is empty): gbatime says
   so at the first start and stays Off. Set the clock in the flashcart's
-  menu, then turn *Real-time clock* On.
+  menu, then turn *Real-Time Clock* On.
 - **Turning it On** in Settings reads the clock at once and says what it
   found; when no clock answers, it stays Off. **Off**: the time is asked at
   every start again, and *Set time* is back. Use this after moving the SD
@@ -210,13 +210,13 @@ Off* hides them on all of them at once.
 
 *Import sounds...*, the last row of every sound list (an alarm's *Sound*,
 Settings, Alarms, *Countdown sound*), opens the SD card from its root:
-folders and `.mp3` / `.gac` files. A opens a folder, B goes back up (at
+folders and `.mp3` / `.gb3` files. A opens a folder, B goes back up (at
 the root: back to the sound list, where the new file now is). A on a file **copies** it into the folder `gbatime`; if a file of
 that name is there already, gbatime asks whether to replace it. The
 original file stays where it was.
 
 - **MP3**: any bitrate, mono or stereo (played in mono).
-- **GAC**: files made by gbamp3's converter (32768 or 44151 Hz).
+- **GB3**: files made by gbamp3's converter (32768 or 44151 Hz).
 - Short sounds are fine: they loop.
 
 ```screens
@@ -232,11 +232,11 @@ and the list stays open; B goes back.
 
 | Setting | |
 |---|---|
-| Set time | the time of day (only while *Real-time clock* is Off) |
+| Set time | the time of day (only while *Real-Time Clock* is Off) |
 | **General** | |
-| Real-time clock | Off or On: the time from the flashcart's own clock (see *Flashcarts with a clock*). Found at the first start: On |
+| Real-Time Clock | Off or On: the time from the flashcart's own clock (see *Flashcarts with a clock*). Found at the first start: On |
 | Time format | 18:56 (24 hours, default) or 6:56 pm (12 hours) |
-| Clock correction | -60 to +60 seconds a day (default 0); only while *Real-time clock* is Off. Changing it does not make a running stopwatch or countdown jump |
+| Clock correction | -60 to +60 seconds a day (default 0); only while *Real-Time Clock* is Off. Changing it does not make a running stopwatch or countdown jump |
 | **Alarms** | |
 | Snooze | 2, 5 (default) or 10 minutes |
 | Volume boost | Off, +3, +6 (default) or +9 dB: louder alarms, with a soft limiter so they do not crackle. Changed right on the row: A, or Left / Right |
@@ -266,10 +266,9 @@ says so at start, the alarms play the built-in music, and nothing is saved.
 
 ## About / licence
 
-gbatime 40.0 by halimj (halimj.itch.io), GPL-3.0-or-later (with an additional
-permission for the Helix MP3 decoder). The SD card drivers are gbaSD's
-(SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is the Helix
-MP3 decoder (RealNetworks Public Source License). The clock's digits are
+gbatime 40.0 by halimj (halimj.itch.io), GPL-3.0-or-later. The SD card drivers are gbaSD's
+(SuperCard SD, EZ-Flash Omega, EverDrive GBA). The MP3 decoder is gbamp3's own, on parts
+of minimp3 (CC0). The clock's digits are
 drawn from the Inter font (SIL Open Font License 1.1). The built-in
 music (the sounds *Morning* and *Motivation*) is "Good Morning" by Cakeflaps @ You're Perfect Studio and
 "Motivation To Wake Up" by Alex McCulloch / Pro Sensory (both

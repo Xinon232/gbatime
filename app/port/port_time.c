@@ -30,7 +30,7 @@ static unsigned iwov;
 void iwov_use(unsigned which) { iwov = which; }
 unsigned iwov_now(void) { return iwov; }
 
-/* ---- the console's clock (Settings, General: Real-time clock) ---- */
+/* ---- the console's clock (Settings, General: Real-Time Clock) ---- */
 int rtc_read(struct rtc_time *t) {
   time_t now = time(0);
   struct tm tm;
@@ -61,7 +61,9 @@ unsigned keys_take_edges(void) { return 0; }
 
 /* ---- sound (audio.h) ---- */
 #define AMASK (AUDIO_RING - 1u)
-static int16_t ring16[AUDIO_RING];
+static int16_t ringL[AUDIO_RING], ringR[AUDIO_RING];
+static unsigned audio_lr;
+void audio_set_stereo(unsigned on) { audio_lr = on; }
 volatile uint32_t audio_wr, audio_rd, audio_debt;
 uint32_t audio_wr_abs;
 static volatile uint32_t audio_on;
@@ -69,7 +71,7 @@ static volatile uint32_t audio_on;
 static void sound_fn(void) {
   uint32_t rd = audio_rd;
   if (audio_wr - rd >= 16) {
-    port_audio_put(ring16, ring16, rd & AMASK);
+    port_audio_put(ringL, ringR, rd & AMASK);
     audio_rd = rd + 16;
   } else {
     static const int16_t z[16];
@@ -105,8 +107,10 @@ void audio_push(const gbv_smp *a, const gbv_smp *b, unsigned n, uint32_t abs_end
   if (sp < 0) sp = 0;
   if (n > (unsigned)sp) { STATS->audio_dropped += n - (unsigned)sp; n = (unsigned)sp; }
   for (unsigned i = 0; i < n; i++) {
+    unsigned p = (w + i) & AMASK;
+    if (audio_lr) { ringL[p] = a[i]; ringR[p] = b[i]; continue; }
     int v = a[i] + b[i];
-    ring16[(w + i) & AMASK] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
+    ringL[p] = ringR[p] = (int16_t)(v > 32767 ? 32767 : v < -32768 ? -32768 : v);
   }
   audio_wr = w + n;
   audio_wr_abs = abs_end;

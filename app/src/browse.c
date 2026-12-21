@@ -54,7 +54,7 @@ unsigned browse_scan(const char *path, unsigned kind) {
     if ((fno.fattrib & AM_HID) || fno.fname[0] == '.' || same_ci(fno.fname, "GBATIME.SYS")) continue;
     int d = (fno.fattrib & AM_DIR) != 0;
     if (d && kind == BROWSE_FILES) continue;
-    if (!d && !ends_with(fno.fname, ".mp3") && !ends_with(fno.fname, ".gac")
+    if (!d && !ends_with(fno.fname, ".mp3") && !ends_with(fno.fname, ".gb3") && !ends_with(fno.fname, ".gac")
 #ifdef GBT_FORMATS
         && !ext_kind(fno.fname)                    /* (the 3DS: FLAC, WAV, OGG, Opus, AAC, M4A too) */
 #endif

@@ -1,7 +1,6 @@
 #---------------------------------------------------------------------------------
 # gbatime for the Nintendo DS (.nds: DS, DS Lite, DSi, 3DS in DS mode).
-# Copyright (c) 2026 halimj. GPL-3.0-or-later with the additional permission
-# described in ../NOTICES.md (linking with the Helix MP3 decoder).
+# Copyright (c) 2026 halimj. GPL-3.0-or-later.
 #
 # The app is the GBA one (../app/src, with GBT_PORT); the DS layer is
 # ../app/port (port_time.c: the refresh, sound ring, clock; port_nds.c:
@@ -22,29 +21,29 @@ VERSION  := 40.0
 BUILD    := build
 R        := ..
 A        := $(R)/app
-HELIX    := $(A)/vendor/libhelix/src/libhelix-mp3
+GBMP3    := $(A)/vendor/gbmp3
 
 ARCH     := -marm -mcpu=arm946e-s+nofp
 SPECS    := $(BLOCKSDS)/sys/crts/ds_arm9.specs
-DEFS     := -D__NDS__ -D__BLOCKSDS__ -DARM9 -DGBT_PORT -DNDEBUG -DGBA_FIXED_C -DUSE_MONO_ARM -DUSE_POLYPHASE_ARM -DUSE_DCT32_ARM $(EXTRA_DEFS)
+DEFS     := -D__NDS__ -D__BLOCKSDS__ -DARM9 -DGBT_PORT -DNDEBUG -DGBMP3_PORT $(EXTRA_DEFS)
 INCLUDE  := -I$(A)/port -I$(A)/src -I$(R)/gbasd/fatfs -I$(R)/gbasd/include \
-            -I$(HELIX) -I$(HELIX)/.. -I$(A)/vendor/superfw_font -I$(BLOCKSDS)/libs/libnds/include
+            -I$(GBMP3) -I$(A)/vendor/superfw_font -I$(BLOCKSDS)/libs/libnds/include
 CFLAGS   := -O2 -g0 -std=gnu11 -ffunction-sections -fdata-sections -fwrapv -fno-strict-aliasing -w \
             $(ARCH) $(DEFS) $(INCLUDE) -specs=$(SPECS)
 # (the built-in music: ../app/data/ds, the same pieces at 48 kbps, 32 kHz,
 # so the program fits the DS's 4 MB; tools/make_music.py --ds)
 ASFLAGS  := $(ARCH) $(DEFS) $(INCLUDE) -Wa,-I$(A)/vendor/superfw_font -Wa,-I$(A)/data/ds
-LDFLAGS  := $(ARCH) -L$(BLOCKSDS)/libs/libnds/lib -Wl,-Map,$(BUILD)/$(NAME).map -Wl,--gc-sections \
+LDFLAGS  := $(ARCH) -L$(BLOCKSDS)/libs/libnds/lib -Wl,-Map,$(BUILD)/$(NAME).map -Wl,--gc-sections -Wl,--defsym=__dtcm_data_size=6144 \
             -Wl,--start-group -lnds9 -lc -Wl,--end-group -specs=$(SPECS)
 ARM7ELF  := $(BLOCKSDS)/sys/arm7/main_core/arm7_minimal.elf
 
 # The GBA build's sources, less its sound output, card drivers, cart clock,
 # IWRAM overlays, start code and C library (app/port stands in).
-NOT      := audio diskio runtime iwov rtc mp3_copy
+NOT      := audio diskio runtime iwov rtc
 SRC_C    := $(filter-out $(addprefix $(A)/src/,$(addsuffix .c,$(NOT))),$(wildcard $(A)/src/*.c)) \
             $(R)/gbasd/fatfs/ff.c $(R)/gbasd/fatfs/ffunicode.c $(R)/gbasd/fatfs/alloc_hint.c $(R)/gbasd/fatfs/exfat_repair.c \
-            $(wildcard $(HELIX)/*.c) $(A)/port/port_time.c $(A)/port/port_nds.c
-SRC_S    := $(A)/src/fonts.S $(A)/src/default_alarm.S $(wildcard $(HELIX)/*.S)
+            $(GBMP3)/gbmp3.c $(GBMP3)/gbmp3_fast.c $(A)/port/port_time.c $(A)/port/port_nds.c
+SRC_S    := $(A)/src/fonts.S $(A)/src/default_alarm.S $(GBMP3)/gbmp3_arm.S
 
 obj = $(BUILD)/$(subst /,_,$(subst ../,,$(basename $(1)))).o
 OFILES   := $(foreach f,$(SRC_C) $(SRC_S),$(call obj,$(f)))

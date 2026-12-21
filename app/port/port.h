@@ -24,7 +24,8 @@ void port_copy(unsigned h, unsigned y0, unsigned y1, const uint8_t *src);
 unsigned port_page_shown(void);
 void port_flip(void);
 void port_palette(const uint16_t *pal);
-/* Sound: period in GBA cycles a sample (512: 32768 Hz, 380: 44151 Hz). */
+/* Sound: period in GBA cycles a sample (512: 32768 Hz, 380: 44151 Hz), or
+ * AUDIO_HZ(rate) (audio.h). */
 #define PORT_LEAD 256u   /* samples put before the sound starts */
 void port_audio_begin(unsigned period);
 void port_audio_put(const int16_t *l, const int16_t *r, unsigned at);   /* 16 samples from the rings at `at` */

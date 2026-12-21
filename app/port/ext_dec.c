@@ -1,9 +1,10 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 and AAC decoders).
+/* halimj, 2026. GPL-3.0-or-later.
  * gbamp3 on the 3DS: decoding FLAC, WAV, OGG Vorbis, Opus and AAC (.m4a /
  * .mp4 audio, .aac ADTS) to 16-bit stereo at the song's own rate (halved
  * above 48 kHz, quartered above 96 kHz: the DSP's range). One song at a
  * time; the files are read with stdio ("sdmc:/"). M4A: a small MP4 reader
- * (moov, the first sound track, its sample tables) feeds Helix AAC raw. */
+ * (moov, the first sound track, its sample tables) feeds the AAC decoder
+ * (FAAD2) raw frames. */
 #include "ext_audio.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -11,7 +12,7 @@
 #include "dr_flac.h"
 #include "dr_wav.h"
 #include "opusfile.h"
-#include "aacdec.h"
+#include "neaacdec.h"
 #define STB_VORBIS_HEADER_ONLY
 #include "stb_vorbis.c"
 
@@ -24,12 +25,13 @@ static OggOpusFile *op;
 static int16_t mix[4096*8];   /* multichannel frames before the downmix */
 
 /* ---- AAC ---- */
-static HAACDecoder aac;
+static NeAACDecHandle aac;
 static FILE *af;
 static unsigned char abuf[16384];
 static unsigned char *aptr;
 static int alen,aeof;
-static int16_t apcm[2048*2];
+static const int16_t *apcm;   /* the decoder's own buffer */
+static unsigned a_begun;
 static unsigned apcm_n,apcm_at,a_chans;
 /* M4A: the sound track's samples (AAC frames) */
 static unsigned m4a,ns,cur;
@@ -69,7 +71,7 @@ static int bits(const unsigned char *b,unsigned *pos,unsigned n){
 }
 static const int rates[13]={96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000,7350};
 /* The first sound track's tables; *asc gets the AAC setup. 0 ok. */
-static int mp4_open(FILE *f,AACFrameInfo *fi){
+static int mp4_open(FILE *f){
  fseek(f,0,SEEK_END);uint64_t size=(uint64_t)ftell(f);
  uint64_t ms,me,ts,te,s,e,ss,se,bs,be_;
  if(!child(f,0,size,"moov",&ms,&me))return -1;
@@ -107,10 +109,9 @@ static int mp4_open(FILE *f,AACFrameInfo *fi){
  unsigned pos=0;int aot=bits(asc,&pos,5);if(aot==31)aot=32+bits(asc,&pos,6);
  int fi_=bits(asc,&pos,4),rate=fi_==15?bits(asc,&pos,24):fi_<13?rates[fi_]:0;
  int ch=bits(asc,&pos,4);
- free(d);
- if(aot!=2&&aot!=5&&aot!=29)return -1;   /* AAC LC (and HE-AAC on it) */
- if(!rate)return -1;
- fi->nChans=ch==1?1:2;fi->sampRateCore=rate;fi->profile=AAC_PROFILE_LC;
+ (void)ch;(void)aot;
+ unsigned long hz;unsigned char hc;int bad=!rate||NeAACDecInit2(aac,(unsigned char*)asc,asc_n,&hz,&hc)<0;
+ free(d);if(bad)return -1;
  /* stts (time per sample), stsz, stsc, stco / co64 */
  if(!child(f,ls,le,"stts",&s,&e)||rdat(f,s,h,8))return -1;
  nstts=be32(h+4);if(nstts>(1u<<20))return -1;
@@ -141,37 +142,38 @@ static int mp4_open(FILE *f,AACFrameInfo *fi){
  if(!timescale)timescale=(uint32_t)rate;
  return 0;
 }
-/* One AAC frame into apcm. 1: decoded, 0: the end, -1: error. */
+/* One AAC frame into apcm. 1: decoded, 0: the end, -1: error. A damaged
+ * frame is skipped. */
+static int aac_got(const NeAACDecFrameInfo *fi,const void *out){
+ if(fi->error||!fi->samples||!fi->channels||!out)return 0;
+ apcm=out;a_chans=fi->channels;apcm_n=(unsigned)(fi->samples/fi->channels);apcm_at=0;
+ if(!src_rate)src_rate=(unsigned)fi->samplerate;
+ return 1;
+}
 static int aac_frame(void){
- short *out=apcm;
+ NeAACDecFrameInfo fi;
  if(m4a){
-  for(unsigned tries=0;tries<8;tries++){
+  for(unsigned tries=0;tries<64;tries++){
    if(cur>=ns)return 0;
    unsigned n=ssz[cur];if(n>sizeof(abuf)){cur++;continue;}
    if(rdat(af,soff[cur],abuf,n))return -1;
-   cur++;unsigned char *p=abuf;int left=(int)n;
-   if(!AACDecode(aac,&p,&left,out))goto got;
+   cur++;void *o=NeAACDecDecode(aac,&fi,abuf,n);
+   if(aac_got(&fi,o))return 1;
   }
   return -1;
  }
- for(unsigned tries=0;tries<64;tries++){
-  if(alen<2048&&!aeof){memmove(abuf,aptr,(size_t)alen);aptr=abuf;size_t g=fread(abuf+alen,1,sizeof(abuf)-(size_t)alen,af);if(!g)aeof=1;alen+=(int)g;}
+ for(unsigned tries=0;tries<20000;tries++){
+  if(alen<8192&&!aeof){memmove(abuf,aptr,(size_t)alen);aptr=abuf;size_t g=fread(abuf+alen,1,sizeof(abuf)-(size_t)alen,af);if(!g)aeof=1;alen+=(int)g;}
   if(alen<7)return 0;
-  int s=AACFindSyncWord(aptr,alen);
-  if(s<0){aptr+=alen-1;alen=1;if(aeof)return 0;continue;}
-  aptr+=s;alen-=s;
-  int e=AACDecode(aac,&aptr,&alen,out);
-  if(!e)goto got;
-  if(e==ERR_AAC_INDATA_UNDERFLOW){if(aeof)return 0;continue;}
-  aptr++;alen--;   /* a false sync word: on */
+  unsigned len=((aptr[3]&3u)<<11)|(unsigned)aptr[4]<<3|aptr[5]>>5;
+  if(aptr[0]!=0xff||(aptr[1]&0xf6)!=0xf0||len<7){aptr++;alen--;continue;}   /* to the next ADTS header */
+  if((int)len>alen){if(aeof)return 0;aptr++;alen--;continue;}
+  if(!a_begun){unsigned long hz;unsigned char hc;if(NeAACDecInit(aac,aptr,(unsigned long)alen,&hz,&hc)<0){aptr++;alen--;continue;}a_begun=1;}
+  void *o=NeAACDecDecode(aac,&fi,aptr,len);
+  aptr+=len;alen-=(int)len;
+  if(aac_got(&fi,o))return 1;
  }
  return -1;
-got:;
- AACFrameInfo fi;AACGetLastFrameInfo(aac,&fi);
- a_chans=(unsigned)fi.nChans;
- apcm_n=fi.nChans?(unsigned)fi.outputSamps/(unsigned)fi.nChans:0;apcm_at=0;
- if(!src_rate)src_rate=(unsigned)fi.sampRateOut;
- return 1;
 }
 
 static void stereo_from(const int16_t *in,unsigned ch,unsigned n,int16_t *out){
@@ -216,7 +218,8 @@ void ext_close(void){
  if(wv_on){drwav_uninit(&wv);wv_on=0;}
  if(vb){stb_vorbis_close(vb);vb=0;}
  if(op){op_free(op);op=0;}
- if(aac){AACFreeDecoder(aac);aac=0;}
+ if(aac){NeAACDecClose(aac);aac=0;}
+ a_begun=0;
  if(af){fclose(af);af=0;}
  free(soff);free(ssz);free(stts_n);free(stts_d);soff=ssz=stts_n=stts_d=0;
  kind_now=src_rate=out_rate=0;m4a=ns=cur=0;nstts=0;timescale=0;apcm_n=apcm_at=0;
@@ -232,13 +235,13 @@ int ext_open(const char *path,unsigned kind){
  case FORMAT_OPUS:{int e;op=op_open_file(p,&e);if(!op)return -1;src_rate=48000;break;}
  case FORMAT_AAC:case FORMAT_M4A:{
   af=fopen(p,"rb");if(!af)return -1;setvbuf(af,0,_IOFBF,32768);
-  aac=AACInitDecoder();if(!aac){ext_close();return -1;}
+  aac=NeAACDecOpen();if(!aac){ext_close();return -1;}
+  {NeAACDecConfigurationPtr c=NeAACDecGetCurrentConfiguration(aac);c->outputFormat=FAAD_FMT_16BIT;c->downMatrix=1;NeAACDecSetConfiguration(aac,c);}
   unsigned char h[12];
   if(rdat(af,0,h,12)){ext_close();return -1;}
   kind=!memcmp(h+4,"ftyp",4)?FORMAT_M4A:FORMAT_AAC;
   if(kind==FORMAT_M4A){
-   AACFrameInfo fi;memset(&fi,0,sizeof(fi));
-   if(mp4_open(af,&fi)||AACSetRawBlockParams(aac,0,&fi)){ext_close();return -1;}
+   if(mp4_open(af)){ext_close();return -1;}
    m4a=1;cur=0;
   }else{
    a_start=0;
@@ -279,7 +282,7 @@ int ext_seek_ms(uint32_t ms){
   for(unsigned i=0;i<nstts;i++){uint64_t span=(uint64_t)stts_n[i]*stts_d[i];
    if(acc+span>t){k+=stts_d[i]?(unsigned)((t-acc)/stts_d[i]):0;break;}acc+=span;k+=stts_n[i];}
   if(k>=ns)return -1;
-  cur=k;apcm_n=apcm_at=0;AACFlushCodec(aac);return 0;}
+  cur=k;apcm_n=apcm_at=0;NeAACDecPostSeekReset(aac,-1);return 0;}
  case FORMAT_AAC:{   /* by position, from the length (its frames, counted once: headers only) */
   if(!a_ms){
    unsigned char h[7];uint64_t o=a_start;uint64_t frames=0;
@@ -290,7 +293,7 @@ int ext_seek_ms(uint32_t ms){
   }
   if(ms>=a_ms)return -1;
   if(fseek(af,(long)(a_start+(uint64_t)a_size*ms/a_ms),SEEK_SET))return -1;
-  aptr=abuf;alen=0;aeof=0;apcm_n=apcm_at=0;AACFlushCodec(aac);return 0;}
+  aptr=abuf;alen=0;aeof=0;apcm_n=apcm_at=0;NeAACDecPostSeekReset(aac,-1);return 0;}
  }
  return -1;
 }

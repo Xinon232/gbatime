@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder).
+/* halimj, 2026. GPL-3.0-or-later.
  * Reading a song file (songfile.h), after gbamp3 17.0's storage.c. */
 #include <string.h>
 #include "songfile.h"
@@ -28,10 +28,10 @@ static unsigned ends_ci(const char *s, const char *e) {
 #ifdef GBT_FORMATS
 #include "ext_audio.h"
 unsigned sf_kind_of(const char *name) {
-  return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gac") ? SONG_GAC : ext_kind(name) ? SONG_EXT : SONG_NONE;
+  return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gb3") || ends_ci(name, ".gac") ? SONG_GAC : ext_kind(name) ? SONG_EXT : SONG_NONE;
 }
 #else
-unsigned sf_kind_of(const char *name) { return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gac") ? SONG_GAC : SONG_NONE; }
+unsigned sf_kind_of(const char *name) { return ends_ci(name, ".mp3") ? SONG_MP3 : ends_ci(name, ".gb3") || ends_ci(name, ".gac") ? SONG_GAC : SONG_NONE; }
 #endif
 unsigned sf_kind(void) { return kind; }
 const struct GacInfo *sf_gac(void) { return &gac; }

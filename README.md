@@ -2,7 +2,7 @@
 
 An alarm clock for the Game Boy Advance, by halimj. Big digits, up to
 ten daily alarms with snooze, a stopwatch and a countdown. Alarms play
-`.mp3` or gbamp3's `.gac` files from the SD card (SuperCard SD, EZ-Flash
+`.mp3` or gbamp3's `.gb3` files from the SD card (SuperCard SD, EZ-Flash
 Omega, EverDrive GBA through gbaSD; FAT32 and exFAT), or two built-in pieces
 of music (Motivation, the default, and Morning). L+R locks the keys while the screen keeps showing the time.
 
@@ -38,7 +38,7 @@ In mGBA (libmgba) on gbaSD's cart models, with sparse card images
     python3 tools/build_manual_pdf.py    # gbatime-manual.pdf
 
 `test_app.py` checks the clock against the emulated CPU clock (600 s), the
-clock correction, alarms with the built-in sound, an MP3, a GAC file (with
+clock correction, alarms with the built-in sound, an MP3, a GB3 file (with
 gbamp3's tools beside this repository) and a missing file, a 320 kbps MP3
 on every cart without a gap, snooze, a missed alarm, the countdown (in the
 background and while locked), the stopwatch, the lock, importing (also 12
@@ -58,9 +58,9 @@ in for the GBA's hardware.
   lists show more rows.
 - It starts on the **bottom screen**; **hold X for 1 s** for the top screen
   (kept in `/gbatime/SCREEN.NDS`). No touch controls.
-- **Real-time clock**: the DS's own clock, on at the first start (it can be
+- **Real-Time Clock**: the DS's own clock, on at the first start (it can be
   turned off in Settings > General; then the time is set as on the GBA).
-- Alarm sounds: `.mp3` and `.gac` (16-bit sound), and the two built-in pieces.
+- Alarm sounds: `.mp3` and `.gb3` (16-bit sound), and the two built-in pieces.
 - Closing the lid turns the screens off and locks the keys until it opens;
   the clock, the countdown and the alarms keep running and ring with the
   lid closed.
@@ -80,9 +80,9 @@ in for the GBA's hardware.
 - **Large**, always: the GBA's layout drawn 1.5 times bigger on the top
   screen (1.33 on the bottom one), over the whole screen (no smaller size:
   it is hard to read on the 3DS).
-- **Real-time clock**: the system clock. The D-pad or the Circle Pad; no
+- **Real-Time Clock**: the system clock. The D-pad or the Circle Pad; no
   touch controls.
-- Alarm and countdown sounds: `.mp3`, `.gac`, and also **AAC / M4A, Ogg
+- Alarm and countdown sounds: `.mp3`, `.gb3`, and also **AAC / M4A, Ogg
   Vorbis, Opus, FLAC and WAV** (gbamp3's decoders).
 - Closing the lid turns the screens off and locks the keys until it opens;
   alarms still ring. Sound needs the DSP firmware dump (`/3ds/dspfirm.cdc`,

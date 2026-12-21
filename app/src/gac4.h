@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder). GAC v4 explicit little-endian parser (gbamp3 17.0; gbavideo 5.0: without its decoder, gbv_gac.c decodes the blocks). */
+/* halimj, 2026. GPL-3.0-or-later. GB3 v4 explicit little-endian parser (gbamp3 17.0; gbavideo 5.0: without its decoder, gbv_gac.c decodes the blocks). */
 #pragma once
 #include <stdint.h>
 #define GAC_BLOCK 1024u
@@ -12,7 +12,7 @@ struct GacInfo {uint32_t rate,total,blocks,channels,seek,audio,meta,art,art_byte
 /* Output ring cursor and per-channel noise-shaping error state. */
 /* gain: Volume Boost, Q8 (256 = 0 dB, the unchanged output path). */
 struct GacOut {int8_t *l,*r;uint8_t *tag;unsigned w,mask,tagv,mono;int el,er,gain;};
-/* 1: valid v4 header; 0: invalid; -1: an older GAC version (v1..v3). */
+/* 1: valid v4 header; 0: invalid; -1: an older GB3 version (v1..v3). */
 int gac_header(const unsigned char *,unsigned bytes,unsigned file_size,struct GacInfo *);
 int gac_metadata_valid(const unsigned char *h,const unsigned char *meta);
 int gac_cover_valid(const unsigned char *h,const unsigned char *art);

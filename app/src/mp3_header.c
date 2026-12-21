@@ -1,4 +1,4 @@
-/* halimj, 2026. GPL-3.0-or-later with the additional permission described in NOTICES.md (linking with the Helix MP3 decoder). MPEG Layer III header only, not payload validation. */
+/* halimj, 2026. GPL-3.0-or-later. MPEG Layer III header only, not payload validation. */
 #include "mp3_header.h"
 int mp3_header(const unsigned char*p,struct MP3Header*h){
  static const unsigned br1[16]={0,32,40,48,56,64,80,96,112,128,160,192,224,256,320,0};
