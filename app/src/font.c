@@ -142,7 +142,7 @@ unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
 /* Right to left: a simplified Unicode bidi in bidi_line.h (the line's side
  * from its first letter; Latin words and numbers inside Arabic stay left to
  * right; brackets mirrored). */
-#define BIDI_RTL(c) (((c) >= 0x600 && (c) <= 0x6ff) || ((c) >= AR_PUA && (c) < AR_PUA + AR_GLYPHS))
+#define BIDI_RTL(c) (((c) >= 0x590 && (c) <= 0x6ff) || ((c) >= AR_PUA && (c) < AR_PUA + AR_GLYPHS))
 #include "bidi_line.h"
 unsigned visual_order(uint16_t *cp, unsigned n) {
   static uint8_t lv[256];
@@ -155,7 +155,7 @@ unsigned visual_order(uint16_t *cp, unsigned n) {
  * width and a draw of the same string can alternate.) */
 const char *bidi_prep(const char *s) {
   const unsigned char *p = (const unsigned char *)s;
-  for (; *p; p++) if (*p >= 0xd8 && *p <= 0xdb) break;
+  for (; *p; p++) if (*p >= 0xd6 && *p <= 0xdb) break;
   if (!*p) return s;
   static char buf[2][260];
   static uint16_t cp[256];
@@ -164,7 +164,7 @@ const char *bidi_prep(const char *s) {
   unsigned n = ar_shape(s, (unsigned)strlen(s), o, sizeof buf[0]);
   const char *q = o, *e = o + n;
   unsigned k = 0;
-  while (q < e && k < 256) { uint32_t c = utf8_next(&q); cp[k++] = c > 0xffff ? 0xfffd : (uint16_t)c; }
+  while (q < e && k < 256) { uint32_t c = utf8_next(&q); cp[k++] = c > 0xffff ? 0xfe0f : (uint16_t)c; }
   visual_order(cp, k);
   unsigned m = 0;
   for (unsigned i = 0; i < k && m + 4 < sizeof buf[0]; i++) m += put_cp(o + m, cp[i]);
@@ -355,6 +355,7 @@ static int latin_upper(uint32_t c) {
   return 0;
 }
 static uint32_t base_letter(uint32_t c) {
+  c = fx_plain(c);
   if (c < 0x80) return c;
   unsigned lo = 0, hi = FOLD_MAPPINGS;
   while (lo < hi) {

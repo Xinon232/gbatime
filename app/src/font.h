@@ -9,7 +9,7 @@
 #define TXT_HEIGHT 16
 #define SMALL_HEIGHT 9     /* with the descenders of g j p q y */
 uint32_t utf8_next(const char **s);
-#define AR_PUA 0xf000u   /* shaped Arabic: AR_PUA + Ghoulam glyph */
+#define AR_PUA 0xe800u   /* shaped Arabic: AR_PUA + Ghoulam glyph */
 unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max);
 unsigned visual_order(uint16_t *cp, unsigned n);
 const char *bidi_prep(const char *s);   /* Arabic shaped and in visual order, else s */

@@ -24,6 +24,7 @@
 #include "utf_util.h"
 #include "font_embed.h"
 #include "hangul.h"
+#include "font_extra.h"   // signs and letters the packs lack
 
 extern void *font_base_addr;
 extern void *reader_font_base_addr;
@@ -59,7 +60,7 @@ typedef struct {
 #define CHAR_SPACING     1
 
 // Looks up block info for a character code.
-static bool lookup_chptr(uint32_t code, t_char_render_info *chinfo) {
+static bool lookup_pack(uint32_t code, t_char_render_info *chinfo) {
   // Add here any font database pointers as you wish, they are looked up in order.
   void *font_dblist[] = {
     font_ascii_embedded,
@@ -111,6 +112,20 @@ static bool lookup_chptr(uint32_t code, t_char_render_info *chinfo) {
     }
   }
   return false;
+}
+
+static bool lookup_extra(uint32_t code, t_char_render_info *chinfo) {
+  chinfo->nchars = 1;
+  return fx_glyph(code, &chinfo->data[0], &chinfo->char_width, &chinfo->spacing_cols);
+}
+
+static bool lookup_chptr(uint32_t code, t_char_render_info *chinfo) {
+  // (joiners and direction marks: the packs draw them as dashed boxes)
+  if (((code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
+       (code >= 0x2060 && code <= 0x206f)) && lookup_extra(code, chinfo)) return true;
+  if (lookup_pack(code, chinfo) || lookup_extra(code, chinfo)) return true;
+  uint32_t plain = fx_plain(code);
+  return plain != code && (lookup_pack(plain, chinfo) || lookup_extra(plain, chinfo));
 }
 
 unsigned font_block_size() {
