@@ -21,6 +21,8 @@ XKEY = {'A': 'x', 'B': 'z', 'X': 's', 'Y': 'a', 'L': 'q', 'R': 'w', 'START': 'Re
 LID = 'b'
 ENV = dict(os.environ, MTOOLS_SKIP_CHECK='1', LANG='C.UTF-8', LC_ALL='C.UTF-8')
 
+SLOW = float(os.environ.get('MELONDS_SLOW', 1))   # waits and holds that much longer (a slow PC)
+
 
 def make_card(img, files, mb=64):
     """files: {'/gbatime/alarm.mp3': bytes}"""
@@ -117,21 +119,21 @@ def run(rom, img, script, out, melon=None):
         for line in script:
             w = line.split()
             if w[0] == 'wait':
-                time.sleep(int(w[1]) / 1000)
+                time.sleep(SLOW * int(w[1]) / 1000)
             elif w[0] == 'tap':
                 xd('keydown', XKEY[w[1]]); time.sleep(0.07); xd('keyup', XKEY[w[1]]); time.sleep(0.07)
             elif w[0] == 'hold':
                 ks = [XKEY[k] for k in w[1].split('+')]
                 for k in ks:
                     xd('keydown', k); time.sleep(0.03)
-                time.sleep(int(w[2]) / 1000)
+                time.sleep(SLOW * int(w[2]) / 1000)
                 for k in reversed(ks):
                     xd('keyup', k)
                 time.sleep(0.07)
             elif w[0] in ('down', 'up'):
                 xd('key' + w[0], XKEY[w[1]]); time.sleep(0.07)
             elif w[0] == 'lid':
-                xd('keydown', LID); time.sleep(int(w[1]) / 1000); xd('keyup', LID); time.sleep(0.1)
+                xd('keydown', LID); time.sleep(SLOW * int(w[1]) / 1000); xd('keyup', LID); time.sleep(0.1)
             elif w[0] == 'shot':
                 shot(w[1])
             else:

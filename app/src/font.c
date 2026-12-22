@@ -87,6 +87,29 @@ static uint32_t cp_at(const char *p, const char *e, const char **next) {
 }
 static uint32_t ar_letter(uint32_t c) { return c == 0x6a9 ? 0x643 : c == 0x6cc ? 0x64a : c; }
 
+/* ---- Devanagari (deva_shape.h) ---- */
+/* Text that needs shaping starts here: Arabic letters, or Devanagari. */
+static int shapes_at(const char *s) {
+  const unsigned char *p = (const unsigned char *)s;
+  return (*p >= 0xd6 && *p <= 0xdb) || (*p == 0xe0 && (p[1] & 0xfe) == 0xa4);
+}
+static unsigned dv_put(char *o, const uint16_t *g, unsigned k) {
+  for (unsigned i = 0; i < k; i++) {
+    *o++ = (char)(0xe0 | g[i] >> 12); *o++ = (char)(0x80 | (g[i] >> 6 & 63)); *o++ = (char)(0x80 | (g[i] & 63));
+  }
+  return 3 * k;
+}
+/* The syllable at p as UTF-8 glyph codes in t; its end in the text to *q. */
+static unsigned dv_utf8(const char *p, const char *e, char t[DV_MAX_OUT * 3], const char **q) {
+  uint16_t in[DV_MAX_IN], g[DV_MAX_OUT];
+  unsigned n = 0, used;
+  for (const char *r = p; r + 2 < e && n < DV_MAX_IN && (unsigned char)*r >= 0xe0 && (unsigned char)*r < 0xf0 && r[1] && r[2]; r += 3)
+    in[n++] = (uint16_t)((r[0] & 15) << 12 | (r[1] & 63) << 6 | (r[2] & 63));
+  n = dv_shape(in, n, g, &used);
+  *q = p + 3 * used;
+  return dv_put(t, g, n);
+}
+
 /* (in and out may be the same buffer when out runs ahead of in: then the
  * output stops before it would pass the input still to be read) */
 unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
@@ -98,7 +121,7 @@ unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
   while (p < e && *p) {
     const char *q;
     uint32_t c = ar_letter(cp_at(p, e, &q));
-    char t[4];
+    char t[DV_MAX_OUT * 3];
     unsigned k;
     int j = ar_joins(c);
     if (j >= 0) {
@@ -117,7 +140,8 @@ unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
         joined = (j & 2) != 0;
       }
       k = put_cp(t, AR_PUA + (uint32_t)g);
-    } else if (ar_mark(c)) { p = q; continue; }
+    } else if (dv_script(c)) { joined = 0; k = dv_utf8(p, e, t, &q); }
+    else if (ar_mark(c)) { p = q; continue; }
     else if (c == 0x200d) { joined = 1; p = q; continue; }
     else if (c == 0x200c || c == 0x200e || c == 0x200f || c == 0x061c) { joined = 0; p = q; continue; }
     else {
@@ -154,8 +178,8 @@ unsigned visual_order(uint16_t *cp, unsigned n) {
  * order for drawing; anything else is drawn as it is. (Two buffers: a
  * width and a draw of the same string can alternate.) */
 const char *bidi_prep(const char *s) {
-  const unsigned char *p = (const unsigned char *)s;
-  for (; *p; p++) if (*p >= 0xd6 && *p <= 0xdb) break;
+  const char *p = s;
+  for (; *p; p++) if (shapes_at(p)) break;
   if (!*p) return s;
   static char buf[2][260];
   static uint16_t cp[256];

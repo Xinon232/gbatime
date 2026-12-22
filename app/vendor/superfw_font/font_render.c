@@ -25,6 +25,7 @@
 #include "font_embed.h"
 #include "hangul.h"
 #include "font_extra.h"   // signs and letters the packs lack
+#include "font_deva.h"    // Devanagari
 
 extern void *font_base_addr;
 extern void *reader_font_base_addr;
@@ -120,6 +121,11 @@ static bool lookup_extra(uint32_t code, t_char_render_info *chinfo) {
 }
 
 static bool lookup_chptr(uint32_t code, t_char_render_info *chinfo) {
+  if (code >= 0x900 && (dv_script(code) || dv_index(code) >= 0)) {
+    chinfo->spacing_cols = 0;
+    chinfo->nchars = dv_glyph(code, chinfo->data, &chinfo->char_width);
+    return true;
+  }
   // (joiners and direction marks: the packs draw them as dashed boxes)
   if (((code >= 0x200b && code <= 0x200f) || (code >= 0x202a && code <= 0x202e) ||
        (code >= 0x2060 && code <= 0x206f)) && lookup_extra(code, chinfo)) return true;

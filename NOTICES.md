@@ -85,3 +85,6 @@ The DS build carries smaller copies of the same two pieces
   - stb_vorbis (Sean Barrett): public domain or MIT (its `LICENSE`).
   - dr_flac and dr_wav (David Reid, dr_libs): public domain or MIT-0 (its
     `LICENSE`).
+
+**Devanagari** (Hindi, Marathi; `deva_shape.h`, `font_deva.h`): letters drawn in the
+SuperFW style and shaping by halimj, GPL-3.0-or-later.

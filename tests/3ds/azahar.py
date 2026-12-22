@@ -20,6 +20,7 @@ from pathlib import Path
 XKEY = {'A': 'a', 'B': 's', 'X': 'z', 'Y': 'x', 'L': 'q', 'R': 'w', 'START': 'm', 'SELECT': 'n',
         'UP': 't', 'DOWN': 'g', 'LEFT': 'f', 'RIGHT': 'h'}
 ENV = dict(os.environ, LANG='C.UTF-8', LC_ALL='C.UTF-8')
+SLOW = float(os.environ.get('AZAHAR_SLOW', 1))   # waits and holds that much longer (a slow PC)
 MENU = 20   # Azahar's menu bar above the screens
 
 
@@ -103,14 +104,14 @@ def run(app, home, script, out, azahar=None):
         for line in script:
             w = line.split()
             if w[0] == 'wait':
-                time.sleep(int(w[1]) / 1000)
+                time.sleep(SLOW * int(w[1]) / 1000)
             elif w[0] == 'tap':
                 xd('keydown', XKEY[w[1]]); time.sleep(0.08); xd('keyup', XKEY[w[1]]); time.sleep(0.08)
             elif w[0] == 'hold':
                 ks = [XKEY[k] for k in w[1].split('+')]
                 for k in ks:
                     xd('keydown', k); time.sleep(0.03)
-                time.sleep(int(w[2]) / 1000)
+                time.sleep(SLOW * int(w[2]) / 1000)
                 for k in reversed(ks):
                     xd('keyup', k)
                 time.sleep(0.08)
