@@ -294,6 +294,16 @@ static void leave(void) {
   aptUnhook(&cookie); ptmuExit(); gspLcdExit(); gfxExit();
   exit(0);
 }
+/* The sound processor's firmware: the card's own (3ds/dspfirm.cdc), else OpenDSP's. */
+extern const u8 opendsp_firmware[];
+extern const u32 opendsp_firmware_size;
+static Result sound_init(void) {
+  Result r = ndspInit();
+  if (R_SUCCEEDED(r)) return r;
+  ndspUseComponent(opendsp_firmware, opendsp_firmware_size, 0xFF, 0xFF);
+  return ndspInit();
+}
+
 void port_init(void) {
   RecursiveLock_Init(&lock);
   LightEvent_Init(&wake_ev, RESET_ONESHOT);
@@ -307,7 +317,7 @@ void port_init(void) {
   clear_screen(GFX_TOP); clear_screen(GFX_BOTTOM);
   GSPLCD_PowerOffBacklight(GSPLCD_SCREEN_TOP); GSPLCD_PowerOnBacklight(GSPLCD_SCREEN_BOTTOM);
   pcm = linearAlloc(NBUF * BUF_N * 4);
-  dsp_ok = pcm && R_SUCCEEDED(ndspInit());
+  dsp_ok = pcm && R_SUCCEEDED(sound_init());
   if (dsp_ok) { ndspSetOutputMode(NDSP_OUTPUT_STEREO); ndspSetCallback(dsp_frame, 0); }
   s32 prio = 0x30; svcGetThreadPriority(&prio, CUR_THREAD_HANDLE);
   th_sound = threadCreate(sound_thread, 0, 16 * 1024, prio - 3, -2, false);   /* above the app: like an interrupt */

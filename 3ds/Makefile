@@ -32,7 +32,7 @@ INCLUDE   := -I$(A)/port -I$(A)/src -I$(R)/gbasd/fatfs -I$(R)/gbasd/include \
              -I$(GBMP3) -I$(A)/vendor/superfw_font -I$(CTRU)/include
 CFLAGS    := -O2 -mword-relocations -ffunction-sections -fdata-sections -fwrapv -fno-strict-aliasing -w \
              $(ARCH) $(DEFS) $(INCLUDE)
-ASFLAGS   := $(ARCH) $(DEFS) $(INCLUDE) -Wa,-I$(A)/vendor/superfw_font -Wa,-I$(A)/data
+ASFLAGS   := $(ARCH) $(DEFS) $(INCLUDE) -Wa,-I$(A)/vendor/opendsp -Wa,-I$(A)/vendor/superfw_font -Wa,-I$(A)/data
 LDFLAGS   := -specs=3dsx.specs $(ARCH) -Wl,-Map,$(BUILD)/$(NAME).map -Wl,--gc-sections -L$(CTRU)/lib
 LIBS      := -lctru -lm
 
@@ -42,7 +42,7 @@ NOT       := audio diskio runtime iwov rtc
 SRC_C     := $(filter-out $(addprefix $(A)/src/,$(addsuffix .c,$(NOT))),$(wildcard $(A)/src/*.c)) \
              $(R)/gbasd/fatfs/ffunicode.c $(GBMP3)/gbmp3.c $(GBMP3)/gbmp3_fast.c \
              $(A)/port/port_time.c $(A)/port/port_3ds.c $(A)/port/ff_3ds.c
-SRC_S     := $(A)/src/fonts.S $(A)/src/default_alarm.S
+SRC_S     := $(A)/src/fonts.S $(A)/src/default_alarm.S $(A)/vendor/opendsp/opendsp.S
 
 # Alarm sounds in the 3DS's other formats (gbamp3's docs/NDS_PORT_PLAN.md):
 # FLAC, WAV (dr_libs), OGG Vorbis (stb_vorbis), Opus (libopus + libogg +

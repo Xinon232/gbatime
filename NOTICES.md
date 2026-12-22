@@ -73,6 +73,10 @@ The DS build carries smaller copies of the same two pieces
 - **3DS sound formats** (`app/vendor/formats`, gbamp3's copies, as in gbavideo; linked
   only into the 3DS build, for alarm sounds in AAC / M4A, Ogg Vorbis, Opus,
   FLAC and WAV):
+  - OpenDSP, a free firmware for the 3DS's sound processor
+    (`app/vendor/opendsp`), used when the card has no `3ds/dspfirm.cdc`:
+    Copyright (c) 2026, Cellenseres, BSD-2-Clause (its `LICENSE`);
+    https://github.com/Cellenseres/OpenDSP.
   - FAAD2 (`libfaad`), the AAC decoder: **Code from FAAD2 is copyright (c)
     Nero AG, www.nero.com**; by M. Bakker and contributors, GPL-2.0-or-later
     (its `COPYING`); https://github.com/knik0/faad2.

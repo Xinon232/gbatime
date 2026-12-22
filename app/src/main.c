@@ -918,7 +918,7 @@ static const char *const about_lines[5][9] = {
      "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start."},
     {"#Digits: Inter (SIL OFL 1.1)", "#Built-in sounds: CC0", "#MP3: gbmp3, minimp3 (CC0)", PORT_SD_LINE,
      "#Fonts: SuperFW (GPL), 5x7", "#Arabic: Ghoulam (CC BY 4.0)", "#Base: gbavideo, gbamp3", "#AAC: FAAD2 (c) Nero AG (GPL)",
-     "#Opus, Vorbis...: NOTICES.md"},
+     "#Opus, OpenDSP...: NOTICES.md"},
 #else
     {"#Sounds", "Put .mp3 or .gb3 files on the", "card. Import sounds... in a", "sound list copies one in.",
      "#The time", "From the console's clock", "(Settings, General). Off:", "set it at every start.", ""},

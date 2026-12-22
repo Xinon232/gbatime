@@ -85,6 +85,7 @@ in for the GBA's hardware.
 - Alarm and countdown sounds: `.mp3`, `.gb3`, and also **AAC / M4A, Ogg
   Vorbis, Opus, FLAC and WAV** (gbamp3's decoders).
 - Closing the lid turns the screens off and locks the keys until it opens;
-  alarms still ring. Sound needs the DSP firmware dump (`/3ds/dspfirm.cdc`,
-  as for every 3DS homebrew with sound).
+  alarms still ring. Sound works without a DSP firmware dump: the card's own
+  `/3ds/dspfirm.cdc` is used when it is there, else the free OpenDSP firmware
+  inside the app.
 - Tested in Azahar (`tests/3ds/test_3ds.py`), not on real hardware yet.
