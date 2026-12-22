@@ -56,11 +56,12 @@ SRC_FMT   := $(A)/port/ext_dec.c $(A)/port/ext_kind.c $(A)/port/ext_impl.c \
              $(addprefix $(FMT)/opus/,$(shell cat $(FMT)/opus/sources.txt)) \
              $(wildcard $(FMT)/ogg/src/*.c) $(wildcard $(FMT)/opusfile/src/*.c)
 endif
-FMT_FLAGS := -I$(FMT)/faad2 -I$(FMT)/dr_libs -I$(FMT)/stb_vorbis -I$(FMT)/opusfile/include \
+# (faad2 last: Opus has a structs.h too)
+FMT_FLAGS := -I$(FMT)/dr_libs -I$(FMT)/stb_vorbis -I$(FMT)/opusfile/include \
              -I$(FMT)/opus/include -I$(FMT)/opus/celt -I$(FMT)/opus/silk -I$(FMT)/opus/silk/float \
              -I$(FMT)/opus -I$(FMT)/ogg/include \
              -DGBAMP3_FORMATS -DOPUS_BUILD -DVAR_ARRAYS -DHAVE_LRINTF -DHAVE_LRINT -DOP_DISABLE_HTTP -DUSE_DEFAULT_STDLIB \
-             -DSTB_VORBIS_NO_PUSHDATA_API -DHAVE_INTTYPES_H=1 -DHAVE_MEMCPY=1 -DHAVE_STRING_H=1 -DHAVE_STDINT_H=1 -DHAVE_SYS_TYPES_H=1 -DSTDC_HEADERS=1 -DAPPLY_DRC -DPACKAGE_VERSION='"2.11"'
+             -DSTB_VORBIS_NO_PUSHDATA_API -DHAVE_INTTYPES_H=1 -DHAVE_MEMCPY=1 -DHAVE_STRING_H=1 -DHAVE_STDINT_H=1 -DHAVE_SYS_TYPES_H=1 -DSTDC_HEADERS=1 -DAPPLY_DRC -DPACKAGE_VERSION='"2.11"' -I$(FMT)/faad2
 
 obj = $(BUILD)/$(subst /,_,$(subst ../,,$(basename $(1)))).o
 OFILES    := $(foreach f,$(SRC_C) $(SRC_S) $(SRC_FMT),$(call obj,$(f)))
