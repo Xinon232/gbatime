@@ -29,7 +29,7 @@ P = str(DKA / 'bin' / 'arm-none-eabi-')
 GBAFIX = Path(os.environ.get('DEVKITPRO', '/opt/devkitpro')) / 'tools' / 'bin' / 'gbafix'
 
 MP3_DEFS = ['-DGBMP3_MONO_ONLY', '-DGBMP3_HUFF_COPY']
-COMMON = ['-mcpu=arm7tdmi', '-mthumb-interwork', '-mlong-calls', '-O2', '-g', '-std=gnu11', '-ffreestanding',
+COMMON = ['-DGBASD_EVERDRIVE_PRO=1', '-mcpu=arm7tdmi', '-mthumb-interwork', '-mlong-calls', '-O2', '-g', '-std=gnu11', '-ffreestanding',
           '-ffunction-sections', '-fdata-sections', '-fno-unwind-tables', '-fno-asynchronous-unwind-tables',
           '-fno-strict-aliasing', '-Wall', '-Wextra', '-Wno-unused-parameter',
           f'-I{D / "src"}', *MP3_DEFS, f'-I{D / "vendor" / "gbmp3"}', f'-I{D / "vendor" / "superfw_font"}', f'-Wa,-I{D / "vendor" / "superfw_font"}',
@@ -84,7 +84,7 @@ def build(defines=(), out='gbatime', quiet=False):
     srcs = sorted((D / 'src').glob('*.c')) + sorted((D / 'src').glob('*.S'))
     srcs += [G / 'fatfs' / 'ff.c', G / 'fatfs' / 'ffunicode.c', G / 'fatfs' / 'alloc_hint.c', G / 'fatfs' / 'exfat_repair.c']
     srcs += [G / 'src' / n for n in ('cart_io.c', 'crc.c', 'supercard_driver.c', 'supercard_env.c',
-                                     'supercard_io.s', 'supercard_write.s', 'ezfo_driver.c', 'edgba_driver.c')]
+                                     'supercard_io.s', 'supercard_write.s', 'ezfo_driver.c', 'edgba_driver.c', 'edgba_pro.c')]
     objs = []
     for s in srcs:
         o = B / (('gbasd-' if G in s.parents else '') + s.stem + '.o')

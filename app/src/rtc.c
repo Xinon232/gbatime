@@ -10,6 +10,7 @@
  * never pass the checks below; a SuperCard may take the writes into its
  * RAM copy of the ROM header area, which the app does not read again). */
 #include "rtc.h"
+#include "edgba_pro.h"
 
 #define GPIO_DATA (*(volatile uint16_t *)0x080000C4u)
 #define GPIO_DIR (*(volatile uint16_t *)0x080000C6u)
@@ -79,17 +80,7 @@ static int bcd(unsigned v, unsigned max) {   /* -1: not BCD or above max */
 }
 static unsigned to_bcd(unsigned n) { return (n / 10u) << 4 | n % 10u; }
 
-int rtc_read(struct rtc_time *t) {
-  unsigned s = status();
-  if (s == 0xFFu) return RTC_NONE;      /* nothing answers (the ROM's bytes; all zero bytes fail the date checks) */
-  if (s & ST_POWER) return RTC_NOT_SET;  /* never set, or its battery ran out */
-  if (!(s & ST_24H)) set_status(ST_24H);     /* 24-hour mode (the time is kept) */
-  uint8_t b[7];
-  begin();
-  cmd(CMD_DATETIME | RD);
-  GPIO_DIR = SCK | CS;
-  for (int i = 0; i < 7; i++) b[i] = (uint8_t)get();
-  end();
+static int take(const uint8_t *b, struct rtc_time *t) {   /* the clock's 7 bytes */
   int y = bcd(b[0], 99), mo = bcd(b[1], 12), d = bcd(b[2], 31), h = bcd(b[4] & 0x3Fu, 23), mi = bcd(b[5], 59),
       se = bcd(b[6] & 0x7Fu, 59);
   if (y < 0 || mo < 1 || d < 1 || h < 0 || mi < 0 || se < 0) return RTC_NONE;
@@ -102,6 +93,24 @@ int rtc_read(struct rtc_time *t) {
   return RTC_OK;
 }
 
+int rtc_read(struct rtc_time *t) {
+  uint8_t b[7];
+  if (edpro_on) {                       /* EverDrive GBA Pro: its own clock, through its driver */
+    if (edpro_clock(b)) return RTC_NONE;
+    return take(b, t);
+  }
+  unsigned s = status();
+  if (s == 0xFFu) return RTC_NONE;      /* nothing answers (the ROM's bytes; all zero bytes fail the date checks) */
+  if (s & ST_POWER) return RTC_NOT_SET;  /* never set, or its battery ran out */
+  if (!(s & ST_24H)) set_status(ST_24H);     /* 24-hour mode (the time is kept) */
+  begin();
+  cmd(CMD_DATETIME | RD);
+  GPIO_DIR = SCK | CS;
+  for (int i = 0; i < 7; i++) b[i] = (uint8_t)get();
+  end();
+  return take(b, t);
+}
+
 static unsigned weekday(unsigned y, unsigned m, unsigned d) {   /* 0 Sunday (Sakamoto) */
   static const uint8_t k[12] = {0, 3, 2, 5, 0, 3, 5, 1, 4, 6, 2, 4};
   if (m < 3) y--;
@@ -112,6 +121,11 @@ int rtc_write(const struct rtc_time *t) {
   if (t->year < 2000 || t->year > 2099 || !t->month || t->month > 12 || !t->day || t->day > 31 || t->hour > 23 ||
       t->minute > 59 || t->second > 59)
     return -1;
+  if (edpro_on) {
+    uint8_t b[7] = {(uint8_t)to_bcd(t->year - 2000u), (uint8_t)to_bcd(t->month), (uint8_t)to_bcd(t->day), 0,
+                    (uint8_t)to_bcd(t->hour), (uint8_t)to_bcd(t->minute), (uint8_t)to_bcd(t->second)};
+    return edpro_set_clock(b) ? -1 : 0;
+  }
   set_status(ST_24H);                   /* (also clears the power flag) */
   begin();
   cmd(CMD_DATETIME);

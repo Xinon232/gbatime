@@ -1644,6 +1644,7 @@ static const char *cart_name(unsigned k) {
   case CART_SUPERCARD: return "SuperCard";
   case CART_EZFO: return "EZ-Flash Omega";
   case CART_EDGBA: return "EverDrive GBA";
+  case CART_EDPRO: return "EverDrive GBA Pro";
   default: return "none found";
   }
 }
