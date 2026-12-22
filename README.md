@@ -7,7 +7,7 @@ Omega, EverDrive GBA through gbaSD; FAT32 and exFAT), or two built-in pieces
 of music (Motivation, the default, and Morning). L+R locks the keys while the screen keeps showing the time.
 
 - The ROM: `roms/gbatime.gba` (checksums in `roms/SHA256SUMS`).
-- The manual: `gbatime-manual.pdf` (source: `docs/manual.md`).
+- The manual: `apps-manual.pdf` (all eight apps; source: `docs/manual/` in the gbamp3 repository; the details of gbatime alone: `docs/manual.md`).
 - Credits and licences: `NOTICES.md`. GPL-3.0-or-later (`LICENSE`).
 
 The GBA has no real-time clock: the time is counted from the CPU's crystal
@@ -35,7 +35,6 @@ In mGBA (libmgba) on gbaSD's cart models, with sparse card images
 
     python3 tests/test_app.py            # all three cart models
     python3 tests/screens.py             # docs/screens/*.png
-    python3 tools/build_manual_pdf.py    # gbatime-manual.pdf
 
 `test_app.py` checks the clock against the emulated CPU clock (600 s), the
 clock correction, alarms with the built-in sound, an MP3, a GB3 file (with
