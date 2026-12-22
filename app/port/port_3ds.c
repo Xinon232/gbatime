@@ -22,6 +22,9 @@
 #include "audio.h"
 #include "ff.h"
 #include "scale3ds.h"
+
+/* The main thread decodes: AAC (FAAD2) and Opus need more than libctru's 32 KB. */
+u32 __stacksize__ = 512 * 1024;
 extern int scr_w, scr_h;
 
 #define H 240
