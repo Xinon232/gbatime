@@ -465,6 +465,7 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
   unsigned h = *minute / 60 % 24, m = *minute % 60, field = 0;
   int twelve = save.set.time_format == FMT_12H, redraw = 1, dirty = 1;
   uint32_t rep[2] = {0, 0};
+  unsigned armed = 0;               /* keys pressed here: only they repeat when held */
   for (;;) {
     if (redraw) {
       ui_begin();
@@ -500,6 +501,7 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
     frame();
     if (app_tick() || resized()) { redraw = 1; continue; }
     unsigned p = input_frame(), held = input_held, nf = twelve ? 3 : 2;
+    armed = (armed & held) | p;
     if (p & KEY_A) { *minute = h * 60 + m; return 1; }
     if ((p & KEY_B) && !no_cancel) return 0;
     if (p & KEY_LEFT) { field = (field + nf - 1) % nf; dirty = 1; }
@@ -508,7 +510,7 @@ static int time_edit(const char *title, const char *line, unsigned *minute, unsi
       unsigned key = j ? KEY_DOWN : KEY_UP;
       int step = 0;
       if (p & key) { step = 1; rep[j] = vblank_count + REPEAT_FIRST; }
-      else if ((held & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
+      else if ((armed & held & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
       if (!step) continue;
       unsigned up = !j;
       if (field == 0) h = up ? (h + 1) % 24 : (h + 23) % 24;
@@ -1522,12 +1524,14 @@ static void new_alarm(void) {
 static void main_loop(void) {
   unsigned prev = 0, a_armed = 0, b_armed = 0, chord = 0;
   uint32_t rep[2] = {0, 0};
+  unsigned armed = 0;               /* keys pressed here: only they repeat when held */
   int redraw = 1;
   for (;;) {
-    if (redraw) { input_reset(); draw_view(); prev = input_held; a_armed = b_armed = 0; redraw = 0; }
+    if (redraw) { input_reset(); draw_view(); prev = input_held; a_armed = b_armed = armed = 0; redraw = 0; }
     frame();
     if (check_events() || resized()) { redraw = 1; continue; }
-    unsigned p = input_frame(), h = input_held, rel = prev & ~h;
+    unsigned p = input_frame(), h = input_held, rel = (prev | p) & ~h;   /* (p & ~h: pressed and let go while the screen was drawn) */
+    armed = (armed & h) | p;
     prev = h;
     if (p & KEY_A) a_armed = 1;
     if (p & KEY_B) b_armed = 1;
@@ -1563,7 +1567,7 @@ static void main_loop(void) {
         unsigned key = j ? KEY_DOWN : KEY_UP;
         int step = 0;
         if (p & key) { step = 1; rep[j] = vblank_count + LIST_FIRST; }
-        else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_NEXT; }
+        else if ((armed & h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_NEXT; }
         if (!step) continue;
         if (j && main_sel < n) main_sel++;
         else if (!j && main_sel > 0) main_sel--;
@@ -1601,7 +1605,7 @@ static void main_loop(void) {
         else { sw_start = clock_run_ms(); sw_run = 1; draw_stopwatch(1); hint_again(); }
       }
       if (p & KEY_B) {
-        if (sw_run) { sw_acc += clock_run_ms() - sw_start; sw_run = 0; draw_stopwatch(1); hint_again(); b_armed = 0; }
+        if (sw_run) { sw_acc += clock_run_ms() - sw_start; sw_run = 0; draw_stopwatch(1); hint_again(); b_armed = 0; b_tap = 0; }
       }
       if (b_tap && !sw_run) { sw_acc = 0; sw_lap_n = 0; draw_stopwatch(1); draw_laps(); hint_again(); }
       STATS->stopwatch_ms = sw_ms();
@@ -1623,7 +1627,7 @@ static void main_loop(void) {
           unsigned key = j ? KEY_DOWN : KEY_UP;
           int step = 0;
           if (p & key) { step = 1; rep[j] = vblank_count + REPEAT_FIRST; }
-          else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
+          else if ((armed & h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + REPEAT_NEXT; }
           if (!step) continue;
           unsigned d = j ? 0 : 1;
           struct settings *st = &save.set;

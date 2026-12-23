@@ -277,6 +277,7 @@ unsigned list_run(struct list *l) {
   input_reset();                                  /* keys held from before are not presses; those during the drawing are */
   if (lr_nodraw) lr_nodraw = 0; else list_draw(l);
   uint32_t rep[2] = {0, 0};
+  unsigned armed = 0;                             /* keys pressed here: only they repeat when held (not one still down from the screen before) */
   for (;;) {
     wait_frame();
     if (ui_tick && ui_tick()) { input_reset(); list_draw(l); continue; }
@@ -290,11 +291,12 @@ unsigned list_run(struct list *l) {
     unsigned k = p & l->exits;
     if (k & KEY_A) return KEY_A;
     if (k) return k & -k;
+    armed = (armed & h) | (p & (KEY_UP | KEY_DOWN));
     for (unsigned j = 0; j < 2; j++) {           /* Up / Down: press, then repeat */
       unsigned key = j ? KEY_DOWN : KEY_UP;
       int step = 0;
       if (p & key) { step = 1; rep[j] = vblank_count + LIST_DELAY; }
-      else if ((h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_REPEAT; }
+      else if ((armed & h & key) && (int32_t)(vblank_count - rep[j]) >= 0) { step = 1; rep[j] = vblank_count + LIST_REPEAT; }
       if (step && !move(l, j ? 1 : -1) && (p & key)) wrap(l, j ? 1 : -1);
     }
     if (p & KEY_RIGHT) move(l, ROWS);

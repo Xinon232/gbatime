@@ -712,6 +712,15 @@ def t_listnav(c):
                           (['+20:DOWN:240', '+20:'], lambda d: d['sel'] == 3, 'alarm list: holding Down stops on the last alarm')]:
         d = c.run(img, keys(*(base + k)), max_frames=frames(30))
         check(what, good(d), f"screen {d['screen']} sel {d['sel']} count {d['count']}")
+    d = c.run(img, keys(*(base + ['+20:SELECT+DOWN:70', '+10:'])), max_frames=frames(30))
+    check('Settings opened with Down still held: the cursor stays', d['screen'] == SCR['SETTINGS'] and d['sel'] == 0, f"screen {d['screen']} sel {d['sel']}")
+    # a tap of one refresh while the screen is being drawn still counts (L / R act when let go)
+    lost = []
+    for k in range(1, 9):
+        d = c.run(img, keys(*(base + ['+20:L', f'+{k + 2}:L:1', '+40:'])), max_frames=frames(30))
+        if d['screen'] != SCR['COUNTDOWN']:
+            lost.append(k)
+    check('a very quick L right after another: none lost', not lost, f'lost at {lost}')
 
 
 def t_pick_stays(c):

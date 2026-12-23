@@ -78,7 +78,7 @@ static void show_screen(void) {
 }
 
 /* ---- keys, the lid, the screen switch (the VBlank) ---- */
-static volatile unsigned x_frames;
+static volatile unsigned x_frames, x_up;
 unsigned port_keys(void) { return lid ? 0 : (~REG_KEYINPUT) & 0x3ffu; }
 static void vblank(void) {
   scanKeys();
@@ -86,8 +86,8 @@ static void vblank(void) {
   unsigned closed = (k & KEY_LID) != 0;
   if (closed != lid) { lid = closed; lights(screen_on && !lid); }
   if (!lid) {
-    if (k & KEY_X) { if (x_frames < 60 && ++x_frames == 60 && ready) { top = !top; show_screen(); save_screen = 1; } }
-    else x_frames = 0;
+    if (k & KEY_X) { x_up = 0; if (x_frames < 60 && ++x_frames == 60 && ready) { top = !top; show_screen(); save_screen = 1; } }
+    else if (++x_up >= 6) x_frames = 0;   /* X up for a moment (a worn contact that flickers is not: it would switch back) */
   }
   ticks64();
   port_refresh();

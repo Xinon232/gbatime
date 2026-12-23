@@ -124,7 +124,7 @@ static void refresh_thread(void *arg) {
 }
 
 /* ---- keys, lid, the screen switch: a thread looks every 8 ms ---- */
-static volatile unsigned keys_now3, x_ms, y_ms;
+static volatile unsigned keys_now3, x_ms, x_up, y_ms;
 static u64 x_at, y_at;
 static unsigned gba_keys(u32 h) {
   unsigned k = h & 0x3ff;   /* A B SELECT START RIGHT LEFT UP DOWN R L: the GBA's bits (+Circle Pad) */
@@ -147,8 +147,8 @@ static void watch(void *arg) {
     if (lid) { keys_now3 = 0; x_ms = y_ms = 0; continue; }
     keys_now3 = gba_keys(h);
     u64 now = svcGetSystemTick();
-    if (h & KEY_X) { if (!x_ms) x_at = now, x_ms = 1; else if (x_ms == 1 && now - x_at >= SYSCLOCK_ARM11 && ready) { x_ms = 2; switch_now = 1; } }
-    else x_ms = 0;
+    if (h & KEY_X) { x_up = 0; if (!x_ms) x_at = now, x_ms = 1; else if (x_ms == 1 && now - x_at >= SYSCLOCK_ARM11 && ready) { x_ms = 2; switch_now = 1; } }
+    else if (++x_up >= 12) x_ms = 0;   /* X up for a moment (a worn contact that flickers is not: it would switch back) */
   }
 }
 unsigned port_keys(void) { return lid ? 0 : keys_now3; }
