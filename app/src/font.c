@@ -91,7 +91,7 @@ static uint32_t ar_letter(uint32_t c) { return c == 0x6a9 ? 0x643 : c == 0x6cc ?
 /* Text that needs shaping starts here: Arabic letters, or Devanagari. */
 static int shapes_at(const char *s) {
   const unsigned char *p = (const unsigned char *)s;
-  return (*p >= 0xd6 && *p <= 0xdb) || (*p == 0xe0 && (p[1] & 0xfe) == 0xa4);
+  return (*p >= 0xd8 && *p <= 0xdb) || (*p == 0xe0 && (p[1] & 0xfe) == 0xa4);
 }
 static unsigned dv_put(char *o, const uint16_t *g, unsigned k) {
   for (unsigned i = 0; i < k; i++) {
@@ -166,7 +166,7 @@ unsigned ar_shape(const char *in, unsigned n, char *out, unsigned max) {
 /* Right to left: a simplified Unicode bidi in bidi_line.h (the line's side
  * from its first letter; Latin words and numbers inside Arabic stay left to
  * right; brackets mirrored). */
-#define BIDI_RTL(c) (((c) >= 0x590 && (c) <= 0x6ff) || ((c) >= AR_PUA && (c) < AR_PUA + AR_GLYPHS))
+#define BIDI_RTL(c) (((c) >= 0x600 && (c) <= 0x6ff) || ((c) >= AR_PUA && (c) < AR_PUA + AR_GLYPHS))
 #include "bidi_line.h"
 unsigned visual_order(uint16_t *cp, unsigned n) {
   static uint8_t lv[256];
