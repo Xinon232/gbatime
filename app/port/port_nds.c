@@ -167,18 +167,29 @@ DSTATUS disk_initialize(BYTE d) {
   if (io) return 0;
   const DISC_INTERFACE *c = isDSiMode() ? get_io_dsisd() : 0;
   if (c && c->startup() && c->isInserted()) { io = c; return 0; }
+#ifdef CARD_ON_ARM7   /* tests: the card read by the ARM7, as with most flashcarts' drivers */
+  dldiSetMode(DLDI_MODE_ARM7);
+#endif
   c = dldiGetInternal();
   if (c && c->startup() && c->isInserted()) { io = c; return 0; }
   return STA_NOINIT;
+}
+/* Straight into the caller's buffer only in main RAM and on whole cache lines. The stack is in the
+ * ARM9's DTCM (__dtcm_start, 0x02ff4000), which looks like main RAM by its address, but the ARM7 cannot
+ * write there, and it is the ARM7 that reads the card with most flashcarts' drivers and in the DSi SD
+ * slot: such a buffer kept its old bytes. All others go through bounce. */
+extern char __dtcm_start[];
+static int direct(const BYTE *b, unsigned n) {
+  uintptr_t a = (uintptr_t)b;
+  return (a & 31) == 0 && a >= 0x02000000u && a + n * 512u <= (uintptr_t)__dtcm_start;
 }
 DRESULT disk_read(BYTE d, BYTE *buf, LBA_t sector, UINT count) {
   if (d || !io) return RES_NOTRDY;
   while (count) {
     unsigned n = count > 16 ? 16 : count;
-    if (((uintptr_t)buf & 3) == 0 && (uintptr_t)buf >= 0x02000000u && (uintptr_t)buf < 0x03000000u) {
+    if (direct(buf, n)) {
       DC_FlushRange(buf, n * 512u);
       if (!io->readSectors((sec_t)sector, n, buf)) return RES_ERROR;
-      DC_InvalidateRange(buf, n * 512u);
     } else { if (!io->readSectors((sec_t)sector, n, bounce)) return RES_ERROR; memcpy(buf, bounce, n * 512u); }
     buf += n * 512u; sector += n; count -= n;
   }
